@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'signup_page.dart';
+import 'forgot_password_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -219,7 +220,17 @@ class _LoginPageState extends State<LoginPage>
                       Align(
                         alignment: Alignment.centerRight,
                         child: GestureDetector(
-                          onTap: () {},
+                          onTap: () {
+                            Navigator.of(context).push(
+                              PageRouteBuilder(
+                                pageBuilder: (_, a, b) => const ForgotPasswordPage(),
+                                transitionsBuilder: (_, anim, __, child) {
+                                  return FadeTransition(opacity: anim, child: child);
+                                },
+                                transitionDuration: const Duration(milliseconds: 300),
+                              ),
+                            );
+                          },
                           child: ShaderMask(
                             shaderCallback: (bounds) => const LinearGradient(
                               colors: [Color(0xFF2B6CFF), Color(0xFF99C7FF)],
