@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
+import 'api_service.dart';
 import 'login_page.dart';
-import 'signup_page.dart';
+import 'user_session.dart';
 
 void main() {
   runApp(const MyApp());
@@ -57,6 +59,8 @@ class _AssistantHomePageState extends State<AssistantHomePage>
   final ScrollController _chatScrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
   late final AnimationController _pulseController;
+  final UserSessionManager _sessionManager = UserSessionManager();
+  late String _currentSessionId;
 
   @override
   void initState() {
@@ -65,6 +69,7 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       vsync: this,
       duration: const Duration(milliseconds: 2800),
     )..repeat(reverse: true);
+    _currentSessionId = const Uuid().v4();
   }
 
   @override
@@ -75,7 +80,7 @@ class _AssistantHomePageState extends State<AssistantHomePage>
     super.dispose();
   }
 
-  void _submitPrompt([String? input]) {
+  void _submitPrompt([String? input]) async {
     final String text = (input ?? _promptController.text).trim();
     if (text.isEmpty) {
       return;
@@ -102,19 +107,132 @@ class _AssistantHomePageState extends State<AssistantHomePage>
         curve: Curves.easeOut,
       );
     });
+
+    // Save message to MongoDB if user is logged in
+    if (_sessionManager.isLoggedIn) {
+      try {
+        final response = await ApiService.sendChatMessage(
+          userId: _sessionManager.currentUser!.userId,
+          sessionId: _currentSessionId,
+          text: text,
+          role: 'user',
+        );
+        if (!response.success && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to save message: ${response.message}'),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error saving message: $e'),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    }
   }
 
   void _startNewChat() {
     setState(() {
       _messages.clear();
+      _currentSessionId = const Uuid().v4();
     });
     _promptController.clear();
+  }
+
+  void _handleLogout() {
+    setState(() {
+      _sessionManager.logout();
+      _messages.clear();
+    });
+  }
+
+  void _handleLoginSuccess(UserSession user) {
+    setState(() {
+      _sessionManager.setUser(user);
+    });
+  }
+
+  Future<void> _openSavedChat(String sessionId) async {
+    if (!_sessionManager.isLoggedIn || _sessionManager.currentUser == null) {
+      return;
+    }
+
+    final response = await ApiService.getChatSession(
+      userId: _sessionManager.currentUser!.userId,
+      sessionId: sessionId,
+    );
+
+    if (!response.success) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(response.message)),
+        );
+      }
+      return;
+    }
+
+    final chat = response.data['chat'];
+    if (chat is! Map<String, dynamic>) {
+      return;
+    }
+
+    final rawMessages = (chat['messages'] as List?) ?? <dynamic>[];
+    final loadedMessages = <_ChatMessage>[];
+    for (final msg in rawMessages) {
+      if (msg is! Map) {
+        continue;
+      }
+      final roleValue = (msg['role'] ?? 'user').toString();
+      final role = roleValue == 'assistant' ? _ChatMessageRole.assistant : _ChatMessageRole.user;
+      final text = (msg['text'] ?? '').toString();
+      if (text.trim().isEmpty) {
+        continue;
+      }
+      loadedMessages.add(
+        _ChatMessage(
+          role: role,
+          text: text,
+          timestamp: DateTime.now(),
+        ),
+      );
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _currentSessionId = sessionId;
+      _messages
+        ..clear()
+        ..addAll(loadedMessages);
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_chatScrollController.hasClients) {
+        return;
+      }
+      _chatScrollController.jumpTo(_chatScrollController.position.maxScrollExtent);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      drawer: _AppDrawer(onNewChat: _startNewChat),
+      drawer: _AppDrawer(
+        onNewChat: _startNewChat,
+        isLoggedIn: _sessionManager.isLoggedIn,
+        user: _sessionManager.currentUser,
+        onLogout: _handleLogout,
+        onSelectChat: _openSavedChat,
+      ),
       body: Stack(
         children: [
           // Solid background (no gradient)
@@ -126,7 +244,18 @@ class _AssistantHomePageState extends State<AssistantHomePage>
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
               child: Column(
                 children: [
-                  _TopBar(),
+                  _TopBar(
+                    isLoggedIn: _sessionManager.isLoggedIn,
+                    user: _sessionManager.currentUser,
+                    onLoginPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => LoginPage(onLoginSuccess: _handleLoginSuccess),
+                        ),
+                      );
+                    },
+                    onLogout: _handleLogout,
+                  ),
                   const SizedBox(height: 14),
                   Expanded(
                     child: AnimatedSwitcher(
@@ -160,7 +289,24 @@ class _AssistantHomePageState extends State<AssistantHomePage>
   }
 }
 
-class _TopBar extends StatelessWidget {
+class _TopBar extends StatefulWidget {
+  final bool isLoggedIn;
+  final UserSession? user;
+  final VoidCallback onLoginPressed;
+  final VoidCallback onLogout;
+
+  const _TopBar({
+    required this.isLoggedIn,
+    this.user,
+    required this.onLoginPressed,
+    required this.onLogout,
+  });
+
+  @override
+  State<_TopBar> createState() => _TopBarState();
+}
+
+class _TopBarState extends State<_TopBar> {
   @override
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
@@ -177,29 +323,112 @@ class _TopBar extends StatelessWidget {
             onTap: () => Scaffold.of(context).openDrawer(),
           ),
           const Spacer(),
-          GestureDetector(
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (context) => const LoginPage()),
-              );
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Text(
-                'Login',
-                style: TextStyle(
-                  color: Color(0xFF040607),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  fontFamily: 'Poppins',
+          if (!widget.isLoggedIn) ...
+            [
+              GestureDetector(
+                onTap: widget.onLoginPressed,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    'Login',
+                    style: TextStyle(
+                      color: Color(0xFF040607),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Poppins',
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
+            ]
+          else ...
+            [
+              _CircularIconButton(
+                icon: Icons.edit_rounded,
+                onTap: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Edit profile'),
+                      behavior: SnackBarBehavior.floating,
+                      backgroundColor: Color(0xFF1B2430),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(width: 10),
+              _CircularIconButton(
+                icon: Icons.more_vert_rounded,
+                onTap: () {
+                  showMenu(
+                    context: context,
+                    position: const RelativeRect.fromLTRB(1000, 50, 0, 0),
+                    items: [
+                      PopupMenuItem<String>(
+                        value: 'profile',
+                        child: Row(
+                          children: const [
+                            Icon(Icons.person_rounded, color: Color(0xFFD2D8DE), size: 20),
+                            SizedBox(width: 12),
+                            Text(
+                              'Profile',
+                              style: TextStyle(
+                                color: Color(0xFFE3EAF2),
+                                fontSize: 14,
+                                fontFamily: 'Poppins',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem<String>(
+                        value: 'settings',
+                        child: Row(
+                          children: const [
+                            Icon(Icons.settings_rounded, color: Color(0xFFD2D8DE), size: 20),
+                            SizedBox(width: 12),
+                            Text(
+                              'Settings',
+                              style: TextStyle(
+                                color: Color(0xFFE3EAF2),
+                                fontSize: 14,
+                                fontFamily: 'Poppins',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    color: const Color(0xFF141A23),
+                    elevation: 8,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ).then((value) {
+                    if (value == 'profile') {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Profile'),
+                          behavior: SnackBarBehavior.floating,
+                          backgroundColor: Color(0xFF1B2430),
+                        ),
+                      );
+                    } else if (value == 'settings') {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Settings'),
+                          behavior: SnackBarBehavior.floating,
+                          backgroundColor: Color(0xFF1B2430),
+                        ),
+                      );
+                    }
+                  });
+                },
+              ),
+            ],
         ],
       ),
     );
@@ -690,8 +919,18 @@ class _CircularIconButtonState extends State<_CircularIconButton> {
 
 class _AppDrawer extends StatefulWidget {
   final VoidCallback onNewChat;
+  final bool isLoggedIn;
+  final UserSession? user;
+  final VoidCallback? onLogout;
+  final ValueChanged<String>? onSelectChat;
 
-  const _AppDrawer({required this.onNewChat});
+  const _AppDrawer({
+    required this.onNewChat,
+    required this.isLoggedIn,
+    this.user,
+    this.onLogout,
+    this.onSelectChat,
+  });
 
   @override
   State<_AppDrawer> createState() => _AppDrawerState();
@@ -701,6 +940,8 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
   late final AnimationController _slideController;
   late final AnimationController _glowController;
   late final List<Animation<double>> _itemAnimations;
+  List<dynamic> _chatHistory = [];
+  bool _loadingHistory = false;
 
   @override
   void initState() {
@@ -726,6 +967,119 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
     });
 
     _slideController.forward();
+    
+    // Load chat history if user is logged in
+    if (widget.isLoggedIn && widget.user != null) {
+      _loadChatHistory();
+    }
+  }
+
+  Future<void> _loadChatHistory() async {
+    setState(() => _loadingHistory = true);
+    try {
+      final response = await ApiService.getChatHistory(
+        userId: widget.user!.userId,
+        limit: 20,
+      );
+      if (response.success && mounted) {
+        setState(() {
+          _chatHistory = response.data['chat_history'] ?? [];
+          _loadingHistory = false;
+        });
+      } else if (mounted) {
+        setState(() => _loadingHistory = false);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loadingHistory = false);
+      }
+    }
+  }
+
+  Future<void> _confirmDeleteChat({
+    required String sessionId,
+    required String title,
+    required int index,
+  }) async {
+    if (widget.user == null || sessionId.isEmpty) {
+      return;
+    }
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: const Color(0xFF111111),
+          title: const Text(
+            'want to delete the chat ?',
+            style: TextStyle(
+              color: Color(0xFFEAEAEA),
+              fontFamily: 'Poppins',
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          content: Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFFAAAAAA),
+              fontFamily: 'Poppins',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop('cancel'),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(color: Color(0xFFBDBDBD), fontFamily: 'Poppins'),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop('delete'),
+              child: const Text(
+                'Delete',
+                style: TextStyle(color: Color(0xFFFF6B6B), fontFamily: 'Poppins'),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (action != 'delete') {
+      return;
+    }
+
+    final response = await ApiService.deleteChatSession(
+      userId: widget.user!.userId,
+      sessionId: sessionId,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    if (response.success) {
+      setState(() {
+        if (index >= 0 && index < _chatHistory.length) {
+          _chatHistory.removeAt(index);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chat history deleted'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(response.message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   @override
@@ -738,7 +1092,7 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     return Drawer(
-      width: MediaQuery.of(context).size.width * 0.82,
+      width: MediaQuery.of(context).size.width,
       backgroundColor: Colors.transparent,
       elevation: 0,
       child: Container(
@@ -749,120 +1103,202 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    widget.onNewChat();
-                  },
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 10),
-                    child: Row(
-                      children: [
-                        Icon(Icons.edit_outlined, color: Color(0xFFE5E5E5), size: 24),
-                        SizedBox(width: 14),
-                        Text(
-                          'New chat',
-                          style: TextStyle(
-                            color: Color(0xFFEAEAEA),
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            fontFamily: 'Poppins',
-                          ),
-                        ),
-                      ],
-                    ),
+                const Text(
+                  'Symtomate',
+                  style: TextStyle(
+                    color: Color(0xFFF4F4F4),
+                    fontSize: 39,
+                    fontWeight: FontWeight.w700,
+                    fontFamily: 'Poppins',
                   ),
                 ),
-                const SizedBox(height: 10),
-                Container(
-                  height: 1,
-                  color: const Color(0xFF2A2A2A),
-                ),
-                const SizedBox(height: 26),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        margin: const EdgeInsets.only(top: 14),
-                        width: 3,
-                        height: 130,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF7D7D7D),
-                          borderRadius: BorderRadius.circular(2),
+                const SizedBox(height: 12),
+                if (widget.isLoggedIn) ...[
+                  Container(
+                    height: 1,
+                    color: const Color(0xFF141414),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Recents',
+                    style: TextStyle(
+                      color: Color(0xFF9A9A9A),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Poppins',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_loadingHistory)
+                    const Expanded(
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFF9AA7B7),
                         ),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    )
+                  else
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: _chatHistory.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        itemBuilder: (context, index) {
+                          final chat = _chatHistory[index] as Map<String, dynamic>;
+                          final title = (chat['title'] ?? 'Untitled Chat').toString();
+                          final sessionId = (chat['session_id'] ?? '').toString();
+
+                          return GestureDetector(
+                            onTap: sessionId.isEmpty
+                                ? null
+                                : () {
+                                    Navigator.of(context).pop();
+                                    widget.onSelectChat?.call(sessionId);
+                                  },
+                            onLongPress: sessionId.isEmpty
+                                ? null
+                                : () {
+                                    _confirmDeleteChat(
+                                      sessionId: sessionId,
+                                      title: title,
+                                      index: index,
+                                    );
+                                  },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Color(0xFFEAEAEA),
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.w500,
+                                        fontFamily: 'Poppins',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ] else ...[
+                  Container(
+                    height: 1,
+                    color: const Color(0xFF141414),
+                  ),
+                  const SizedBox(height: 18),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _DrawerTextOnlyItem(
+                        label: 'Privacy',
+                        onTap: () {},
+                      ),
+                      const SizedBox(height: 2),
+                      _DrawerTextOnlyItem(
+                        label: 'Terms',
+                        onTap: () {},
+                      ),
+                      const SizedBox(height: 2),
+                      _DrawerTextOnlyItem(
+                        label: 'Support',
+                        onTap: () {},
+                      ),
+                    ],
+                  ),
+                  const Expanded(
+                    child: SizedBox.expand(),
+                  ),
+                ],
+                if (!widget.isLoggedIn) ...[
+                  const Text(
+                    'Save your chat history, share chats,\nand personalize your experience.',
+                    style: TextStyle(
+                      color: Color(0xFFB9B9B9),
+                      fontSize: 14,
+                      height: 1.35,
+                      fontFamily: 'Poppins',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      Navigator.of(context).push(
+                        PageRouteBuilder(
+                          pageBuilder: (_, __, ___) => LoginPage(onLoginSuccess: null),
+                          transitionsBuilder: (_, anim, __, child) {
+                            return FadeTransition(opacity: anim, child: child);
+                          },
+                          transitionDuration: const Duration(milliseconds: 300),
+                        ),
+                      );
+                    },
+                    child: FractionallySizedBox(
+                      widthFactor: 0.88,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8E8E8),
+                          borderRadius: BorderRadius.circular(26),
+                        ),
+                        child: const Center(
+                          child: Text(
+                            'Log in or sign up',
+                            style: TextStyle(
+                              color: Color(0xFF121212),
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              fontFamily: 'Poppins',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ] else ...[
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      widget.onNewChat();
+                    },
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1277DB),
+                          borderRadius: BorderRadius.circular(26),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            _DrawerTextOnlyItem(
-                              label: 'Terms',
-                              onTap: () {},
-                            ),
-                            const SizedBox(height: 12),
-                            _DrawerTextOnlyItem(
-                              label: 'Privacy',
-                              onTap: () {},
-                            ),
-                            const SizedBox(height: 12),
-                            _DrawerTextOnlyItem(
-                              label: 'Settings',
-                              onTap: () {},
+                            Icon(Icons.mode_edit_outline_outlined, color: Colors.white, size: 18),
+                            SizedBox(width: 10),
+                            Text(
+                              'Chat',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w600,
+                                fontFamily: 'Poppins',
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const Text(
-                  'Save your chat history, share chats,\nand personalize your experience.',
-                  style: TextStyle(
-                    color: Color(0xFFB9B9B9),
-                    fontSize: 14,
-                    height: 1.35,
-                    fontFamily: 'Poppins',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    Navigator.of(context).push(
-                      PageRouteBuilder(
-                        pageBuilder: (_, __, ___) => const LoginPage(),
-                        transitionsBuilder: (_, anim, __, child) {
-                          return FadeTransition(opacity: anim, child: child);
-                        },
-                        transitionDuration: const Duration(milliseconds: 300),
-                      ),
-                    );
-                  },
-                  child: FractionallySizedBox(
-                    widthFactor: 0.88,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE8E8E8),
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                      child: const Center(
-                        child: Text(
-                          'Log in or sign up',
-                          style: TextStyle(
-                            color: Color(0xFF121212),
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            fontFamily: 'Poppins',
-                          ),
-                        ),
-                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 6),
+                  const SizedBox(height: 6),
+                ],
               ],
             ),
           ),
@@ -960,8 +1396,8 @@ class _DrawerTextOnlyItem extends StatelessWidget {
           label,
           style: const TextStyle(
             color: Color(0xFFB8B8B8),
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
             fontFamily: 'Poppins',
           ),
         ),

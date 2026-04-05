@@ -47,3 +47,5 @@ training.log
 Colab/
 
 .HuggingFace/
+
+backend/

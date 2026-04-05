@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'api_service.dart';
 import 'login_page.dart';
+import 'user_session.dart';
 
 class SignUpPage extends StatefulWidget {
-  const SignUpPage({super.key});
+  final Function(UserSession)? onLoginSuccess;
+
+  const SignUpPage({super.key, this.onLoginSuccess});
 
   @override
   State<SignUpPage> createState() => _SignUpPageState();
@@ -16,6 +20,7 @@ class _SignUpPageState extends State<SignUpPage>
   final _confirmPasswordController = TextEditingController();
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
+  bool _isSubmitting = false;
   late final AnimationController _animController;
 
   @override
@@ -35,6 +40,72 @@ class _SignUpPageState extends State<SignUpPage>
     _confirmPasswordController.dispose();
     _animController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleSignup() async {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final confirm = _confirmPasswordController.text;
+
+    if (name.isEmpty || email.isEmpty || password.isEmpty || confirm.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please fill all fields'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Color(0xFF1B2430),
+        ),
+      );
+      return;
+    }
+
+    if (password != confirm) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Passwords do not match'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Color(0xFF1B2430),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    final result = await ApiService.signup(
+      name: name,
+      email: email,
+      password: password,
+      confirmPassword: confirm,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() => _isSubmitting = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: result.success
+            ? const Color(0xFF0F5132)
+            : const Color(0xFF7A1E1E),
+      ),
+    );
+
+    if (result.success) {
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          pageBuilder: (_, __, ___) => LoginPage(onLoginSuccess: widget.onLoginSuccess),
+          transitionsBuilder: (_, anim, __, child) {
+            return FadeTransition(opacity: anim, child: child);
+          },
+          transitionDuration: const Duration(milliseconds: 300),
+        ),
+      );
+    }
   }
 
   @override
@@ -166,16 +237,8 @@ class _SignUpPageState extends State<SignUpPage>
                       const SizedBox(height: 32),
                       // Sign Up button
                       _GradientButton(
-                        label: 'Sign Up',
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Sign Up pressed'),
-                              behavior: SnackBarBehavior.floating,
-                              backgroundColor: Color(0xFF1B2430),
-                            ),
-                          );
-                        },
+                        label: _isSubmitting ? 'Creating account...' : 'Sign Up',
+                        onTap: _isSubmitting ? () {} : _handleSignup,
                       ),
                       const SizedBox(height: 28),
                       // Divider

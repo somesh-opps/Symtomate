@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'api_service.dart';
 import 'signup_page.dart';
 import 'forgot_password_page.dart';
+import 'user_session.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  final Function(UserSession)? onLoginSuccess;
+
+  const LoginPage({super.key, this.onLoginSuccess});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -14,6 +18,7 @@ class _LoginPageState extends State<LoginPage>
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
   late final AnimationController _animController;
 
   @override
@@ -31,6 +36,50 @@ class _LoginPageState extends State<LoginPage>
     _passwordController.dispose();
     _animController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleLogin() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter email and password'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Color(0xFF1B2430),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    final result = await ApiService.login(email: email, password: password);
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() => _isSubmitting = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: result.success
+            ? const Color(0xFF0F5132)
+            : const Color(0xFF7A1E1E),
+      ),
+    );
+
+    if (result.success && result.data['user'] != null) {
+      final user = UserSession.fromJson(result.data['user']);
+      widget.onLoginSuccess?.call(user);
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    }
   }
 
   @override
@@ -61,7 +110,7 @@ class _LoginPageState extends State<LoginPage>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 52),
                       // Back button
                       GestureDetector(
                         onTap: () => Navigator.of(context).pop(),
@@ -163,16 +212,8 @@ class _LoginPageState extends State<LoginPage>
                       const SizedBox(height: 32),
                       // Login button
                       _GradientButton(
-                        label: 'Login',
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Login pressed'),
-                              behavior: SnackBarBehavior.floating,
-                              backgroundColor: Color(0xFF1B2430),
-                            ),
-                          );
-                        },
+                        label: _isSubmitting ? 'Logging in...' : 'Login',
+                        onTap: _isSubmitting ? () {} : _handleLogin,
                       ),
                       const SizedBox(height: 28),
                       // Divider
@@ -232,7 +273,7 @@ class _LoginPageState extends State<LoginPage>
                           onTap: () {
                             Navigator.of(context).pushReplacement(
                               PageRouteBuilder(
-                                pageBuilder: (_, __, ___) => const SignUpPage(),
+                                pageBuilder: (_, __, ___) => SignUpPage(onLoginSuccess: widget.onLoginSuccess),
                                 transitionsBuilder: (_, anim, __, child) {
                                   return FadeTransition(opacity: anim, child: child);
                                 },

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'api_service.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
   const ForgotPasswordPage({super.key});
@@ -11,6 +12,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     with SingleTickerProviderStateMixin {
   final _emailController = TextEditingController();
   bool _emailSent = false;
+  bool _isSubmitting = false;
   late final AnimationController _animController;
 
   @override
@@ -29,7 +31,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     super.dispose();
   }
 
-  void _handleSendReset() {
+  Future<void> _handleSendReset() async {
     final email = _emailController.text.trim();
     if (email.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -41,7 +43,31 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
       );
       return;
     }
-    setState(() => _emailSent = true);
+
+    setState(() => _isSubmitting = true);
+
+    final result = await ApiService.forgotPassword(email: email);
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = false;
+      if (result.success) {
+        _emailSent = true;
+      }
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: result.success
+            ? const Color(0xFF0F5132)
+            : const Color(0xFF7A1E1E),
+      ),
+    );
   }
 
   @override
@@ -176,8 +202,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
                         const SizedBox(height: 32),
                         // Send button
                         _GradientButton(
-                          label: 'Send Reset Link',
-                          onTap: _handleSendReset,
+                          label: _isSubmitting ? 'Sending...' : 'Send Reset Link',
+                          onTap: _isSubmitting ? () {} : _handleSendReset,
                         ),
                       ] else ...[
                         // Success state - animated checkmark area
@@ -238,15 +264,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
                         // Resend button
                         _GradientButton(
                           label: 'Resend Email',
-                          onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Reset link resent'),
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: Color(0xFF1B2430),
-                              ),
-                            );
-                          },
+                          onTap: _isSubmitting ? () {} : _handleSendReset,
                         ),
                         const SizedBox(height: 16),
                         // Back to login outline button
