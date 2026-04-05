@@ -38,57 +38,8 @@ class _LoginPageState extends State<LoginPage>
     return Scaffold(
       body: Stack(
         children: [
-          // Background gradient
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    const Color(0xFF05080D),
-                    const Color(0xFF0A111D).withValues(alpha: 0.95),
-                    const Color(0xFF030406),
-                  ],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-              ),
-            ),
-          ),
-          // Top-left orb
-          Positioned(
-            top: -80,
-            left: -50,
-            child: Container(
-              width: 220,
-              height: 220,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFF2B6CFF).withValues(alpha: 0.20),
-                    const Color(0xFF2B6CFF).withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Bottom-right orb
-          Positioned(
-            bottom: -60,
-            right: -40,
-            child: Container(
-              width: 180,
-              height: 180,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFF6C3AED).withValues(alpha: 0.14),
-                    const Color(0xFF6C3AED).withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
+          const Positioned.fill(
+            child: ColoredBox(color: Color(0xFF040607)),
           ),
           // Content
           SafeArea(
@@ -139,11 +90,7 @@ class _LoginPageState extends State<LoginPage>
                           height: 64,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(18),
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF2B6CFF), Color(0xFF6C3AED)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
+                            color: const Color(0xFF2B6CFF),
                             boxShadow: [
                               BoxShadow(
                                 color: const Color(0xFF2B6CFF).withValues(alpha: 0.35),
@@ -162,18 +109,13 @@ class _LoginPageState extends State<LoginPage>
                       const SizedBox(height: 28),
                       // Title
                       Center(
-                        child: ShaderMask(
-                          shaderCallback: (bounds) => const LinearGradient(
-                            colors: [Color(0xFFE9EDF1), Color(0xFF99C7FF)],
-                          ).createShader(bounds),
-                          child: const Text(
-                            'Welcome Back',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: 'Poppins',
-                            ),
+                        child: const Text(
+                          'Welcome Back',
+                          style: TextStyle(
+                            color: Color(0xFFE9EDF1),
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            fontFamily: 'Poppins',
                           ),
                         ),
                       ),
@@ -231,18 +173,13 @@ class _LoginPageState extends State<LoginPage>
                               ),
                             );
                           },
-                          child: ShaderMask(
-                            shaderCallback: (bounds) => const LinearGradient(
-                              colors: [Color(0xFF2B6CFF), Color(0xFF99C7FF)],
-                            ).createShader(bounds),
-                            child: const Text(
-                              'Forgot Password?',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                fontFamily: 'Poppins',
-                              ),
+                          child: const Text(
+                            'Forgot Password?',
+                            style: TextStyle(
+                              color: Color(0xFF2B6CFF),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              fontFamily: 'Poppins',
                             ),
                           ),
                         ),
@@ -268,14 +205,7 @@ class _LoginPageState extends State<LoginPage>
                           Expanded(
                             child: Container(
                               height: 1,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Colors.transparent,
-                                    const Color(0xFF2B6CFF).withValues(alpha: 0.2),
-                                  ],
-                                ),
-                              ),
+                              color: const Color(0xFF2B6CFF),
                             ),
                           ),
                           const Padding(
@@ -293,14 +223,7 @@ class _LoginPageState extends State<LoginPage>
                           Expanded(
                             child: Container(
                               height: 1,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    const Color(0xFF6C3AED).withValues(alpha: 0.2),
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
+                              color: const Color(0xFF2B6CFF),
                             ),
                           ),
                         ],
@@ -474,11 +397,7 @@ class _GradientButtonState extends State<_GradientButton> {
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            gradient: const LinearGradient(
-              colors: [Color(0xFF2B6CFF), Color(0xFF6C3AED)],
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-            ),
+            color: const Color(0xFF2B6CFF),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF2B6CFF).withValues(alpha: 0.30),

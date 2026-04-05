@@ -49,62 +49,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
     return Scaffold(
       body: Stack(
         children: [
-          // Background gradient
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    const Color(0xFF05080D),
-                    const Color(0xFF0A111D).withValues(alpha: 0.95),
-                    const Color(0xFF030406),
-                  ],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-              ),
-            ),
-          ),
-          // Top-center orb
-          Positioned(
-            top: -100,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Container(
-                width: 260,
-                height: 260,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      const Color(0xFF2B6CFF).withValues(alpha: 0.16),
-                      const Color(0xFF6C3AED).withValues(alpha: 0.06),
-                      const Color(0xFF2B6CFF).withValues(alpha: 0.0),
-                    ],
-                    stops: const [0.0, 0.5, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // Bottom accent orb
-          Positioned(
-            bottom: -40,
-            left: -30,
-            child: Container(
-              width: 140,
-              height: 140,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFF6C3AED).withValues(alpha: 0.12),
-                    const Color(0xFF6C3AED).withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
+          const Positioned.fill(
+            child: ColoredBox(color: Color(0xFF040607)),
           ),
           // Content
           SafeArea(
@@ -155,14 +101,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
                           height: 80,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(22),
-                            gradient: LinearGradient(
-                              colors: [
-                                const Color(0xFF2B6CFF).withValues(alpha: 0.15),
-                                const Color(0xFF6C3AED).withValues(alpha: 0.10),
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
+                            color: const Color(0xFF141A23),
                             border: Border.all(
                               color: const Color(0xFF2B6CFF).withValues(alpha: 0.15),
                               width: 1,
@@ -196,18 +135,13 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
                       const SizedBox(height: 32),
                       // Title
                       Center(
-                        child: ShaderMask(
-                          shaderCallback: (bounds) => const LinearGradient(
-                            colors: [Color(0xFFE9EDF1), Color(0xFF99C7FF)],
-                          ).createShader(bounds),
-                          child: Text(
-                            _emailSent ? 'Check Your Email' : 'Forgot Password?',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: 'Poppins',
-                            ),
+                        child: Text(
+                          _emailSent ? 'Check Your Email' : 'Forgot Password?',
+                          style: const TextStyle(
+                            color: Color(0xFFE9EDF1),
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            fontFamily: 'Poppins',
                           ),
                         ),
                       ),
@@ -265,15 +199,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
                               padding: const EdgeInsets.all(24),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(20),
-                                gradient: LinearGradient(
-                                  colors: [
-                                    const Color(0xFF4ADE80).withValues(alpha: 0.06),
-                                    const Color(0xFF2B6CFF).withValues(alpha: 0.04),
-                                    Colors.transparent,
-                                  ],
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                ),
+                                color: const Color(0xFF13211A),
                                 border: Border.all(
                                   color: const Color(0xFF4ADE80).withValues(alpha: 0.12),
                                 ),
@@ -285,12 +211,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
                                     height: 56,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      gradient: LinearGradient(
-                                        colors: [
-                                          const Color(0xFF4ADE80).withValues(alpha: 0.15),
-                                          const Color(0xFF4ADE80).withValues(alpha: 0.05),
-                                        ],
-                                      ),
+                                      color: const Color(0xFF1F3A2B),
                                     ),
                                     child: const Icon(
                                       Icons.check_rounded,
@@ -467,11 +388,7 @@ class _GradientButtonState extends State<_GradientButton> {
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            gradient: const LinearGradient(
-              colors: [Color(0xFF2B6CFF), Color(0xFF6C3AED)],
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-            ),
+            color: const Color(0xFF2B6CFF),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF2B6CFF).withValues(alpha: 0.30),

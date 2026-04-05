@@ -54,6 +54,8 @@ class AssistantHomePage extends StatefulWidget {
 class _AssistantHomePageState extends State<AssistantHomePage>
     with SingleTickerProviderStateMixin {
   final TextEditingController _promptController = TextEditingController();
+  final ScrollController _chatScrollController = ScrollController();
+  final List<_ChatMessage> _messages = [];
   late final AnimationController _pulseController;
 
   @override
@@ -68,6 +70,7 @@ class _AssistantHomePageState extends State<AssistantHomePage>
   @override
   void dispose() {
     _promptController.dispose();
+    _chatScrollController.dispose();
     _pulseController.dispose();
     super.dispose();
   }
@@ -78,118 +81,45 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       return;
     }
 
+    setState(() {
+      _messages.add(
+        _ChatMessage(
+          role: _ChatMessageRole.user,
+          text: text,
+          timestamp: DateTime.now(),
+        ),
+      );
+    });
     _promptController.clear();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Sent: $text'),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF1B2430),
-      ),
-    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_chatScrollController.hasClients) {
+        return;
+      }
+      _chatScrollController.animateTo(
+        _chatScrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  void _startNewChat() {
+    setState(() {
+      _messages.clear();
+    });
+    _promptController.clear();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      drawer: _AppDrawer(),
+      drawer: _AppDrawer(onNewChat: _startNewChat),
       body: Stack(
         children: [
-          // Background gradient
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    const Color(0xFF05080D),
-                    const Color(0xFF0A111D).withValues(alpha: 0.95),
-                    const Color(0xFF060A10),
-                    const Color(0xFF030406),
-                  ],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.3, 0.7, 1.0],
-                ),
-              ),
-            ),
-          ),
-          // Top-left blue orb
-          AnimatedBuilder(
-            animation: _pulseController,
-            builder: (context, _) {
-              final double pulse = 0.14 + _pulseController.value * 0.08;
-              return Positioned(
-                top: -90,
-                left: -40,
-                child: Container(
-                  width: 240,
-                  height: 240,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        const Color(0xFF2B6CFF).withValues(alpha: pulse),
-                        const Color(0xFF2B6CFF).withValues(alpha: pulse * 0.4),
-                        const Color(0xFF2B6CFF).withValues(alpha: 0.0),
-                      ],
-                      stops: const [0.0, 0.5, 1.0],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          // Bottom-right purple orb
-          AnimatedBuilder(
-            animation: _pulseController,
-            builder: (context, _) {
-              final double pulse = 0.08 + (1 - _pulseController.value) * 0.06;
-              return Positioned(
-                bottom: -70,
-                right: -50,
-                child: Container(
-                  width: 200,
-                  height: 200,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        const Color(0xFF6C3AED).withValues(alpha: pulse),
-                        const Color(0xFF6C3AED).withValues(alpha: 0.0),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          // Center subtle glow behind logo
-          Positioned(
-            top: MediaQuery.of(context).size.height * 0.28,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: AnimatedBuilder(
-                animation: _pulseController,
-                builder: (context, _) {
-                  final double glow = 0.06 + _pulseController.value * 0.04;
-                  return Container(
-                    width: 160,
-                    height: 160,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          const Color(0xFF2B6CFF).withValues(alpha: glow),
-                          const Color(0xFF6C3AED).withValues(alpha: glow * 0.5),
-                          Colors.transparent,
-                        ],
-                        stops: const [0.0, 0.4, 1.0],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
+          // Solid background (no gradient)
+          const Positioned.fill(
+            child: ColoredBox(color: Color(0xFF040607)),
           ),
           SafeArea(
             child: Padding(
@@ -197,211 +127,29 @@ class _AssistantHomePageState extends State<AssistantHomePage>
               child: Column(
                 children: [
                   _TopBar(),
-                  const Spacer(flex: 2),
-                  // Animated logo
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 700),
-                    curve: Curves.easeOutBack,
-                    builder: (context, value, child) {
-                      return Opacity(
-                        opacity: value.clamp(0.0, 1.0),
-                        child: Transform.scale(
-                          scale: 0.5 + value * 0.5,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: AnimatedBuilder(
-                      animation: _pulseController,
-                      builder: (context, child) {
-                        final double scale = 1.0 + _pulseController.value * 0.04;
-                        return Transform.scale(
-                          scale: scale,
-                          child: child,
-                        );
-                      },
-                      child: Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF2B6CFF), Color(0xFF6C3AED)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF2B6CFF).withValues(alpha: 0.35),
-                              blurRadius: 28,
-                              spreadRadius: 4,
+                  const SizedBox(height: 14),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 240),
+                      child: _messages.isEmpty
+                          ? _EmptyConversationState(
+                              key: const ValueKey('empty-chat'),
+                              pulseController: _pulseController,
+                            )
+                          : _ChatMessageList(
+                              key: const ValueKey('chat-thread'),
+                              controller: _chatScrollController,
+                              messages: _messages,
                             ),
-                            BoxShadow(
-                              color: const Color(0xFF6C3AED).withValues(alpha: 0.15),
-                              blurRadius: 40,
-                              spreadRadius: 8,
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.favorite_rounded,
-                          color: Colors.white,
-                          size: 32,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  // Greeting text with staggered animations
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 900),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, value, child) {
-                      return Opacity(
-                        opacity: value,
-                        child: Transform.translate(
-                          offset: Offset(0, (1 - value) * 20),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Column(
-                      children: [
-                        ShaderMask(
-                          shaderCallback: (bounds) => const LinearGradient(
-                            colors: [
-                              Color(0xFFE9EDF1),
-                              Color(0xFF99C7FF),
-                              Color(0xFFE9EDF1),
-                            ],
-                          ).createShader(bounds),
-                          child: Text(
-                            "Hello, I'm Symtomate",
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                              height: 1.3,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Your personal health assistant',
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontSize: 15,
-                            color: const Color(0xFF8A95A3),
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
                     ),
                   ),
                   const SizedBox(height: 12),
-                  // "What can I help with?" with delay
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 1000),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, value, child) {
-                      return Opacity(
-                        opacity: value,
-                        child: Transform.translate(
-                          offset: Offset(0, (1 - value) * 14),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Text(
-                      'What can I help with?',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontSize: 18,
-                        color: const Color(0xFF6B7685),
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
+                  _PromptBar(
+                    controller: _promptController,
+                    onSubmit: _submitPrompt,
+                    onAddPressed: null,
+                    onMicPressed: null,
                   ),
-                  const SizedBox(height: 24),
-                  // Action chips with delay
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 1100),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, value, child) {
-                      return Opacity(
-                        opacity: value,
-                        child: Transform.translate(
-                          offset: Offset(0, (1 - value) * 12),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: const [
-                        _ActionChip(
-                          icon: Icons.auto_awesome_mosaic_outlined,
-                          label: 'Analyze image',
-                        ),
-                        _ActionChip(
-                          icon: Icons.medication_outlined,
-                          label: 'Symptoms',
-                        ),
-                        _ActionChip(
-                          icon: Icons.history_rounded,
-                          label: 'History',
-                        ),
-                        _ActionChip(
-                          icon: Icons.more_horiz_rounded,
-                          label: 'More',
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Spacer(flex: 3),
-                  // Prompt bar with delayed entrance
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 1200),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, value, child) {
-                      return Opacity(
-                        opacity: value,
-                        child: Transform.translate(
-                          offset: Offset(0, (1 - value) * 30),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: _PromptBar(
-                      controller: _promptController,
-                      onSubmit: _submitPrompt,
-                      onAddPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Add attachment...'),
-                            behavior: SnackBarBehavior.floating,
-                            backgroundColor: Color(0xFF1B2430),
-                          ),
-                        );
-                      },
-                      onMicPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Listening...'),
-                            behavior: SnackBarBehavior.floating,
-                            backgroundColor: Color(0xFF1B2430),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 6),
                 ],
               ),
             ),
@@ -533,15 +281,7 @@ class _PromptBar extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              const Color(0xFF131820),
-              const Color(0xFF151C26),
-              const Color(0xFF131820),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          color: const Color(0xFF141A23),
           borderRadius: BorderRadius.circular(28),
           border: Border.all(
             color: const Color(0xFF2B6CFF).withValues(alpha: 0.12),
@@ -619,14 +359,7 @@ class _PromptBar extends StatelessWidget {
                     height: 32,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
-                      gradient: enabled
-                          ? const LinearGradient(
-                              colors: [Color(0xFF2B6CFF), Color(0xFF6C3AED)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            )
-                          : null,
-                      color: enabled ? null : const Color(0xFF2A3040),
+                      color: enabled ? const Color(0xFF2B6CFF) : const Color(0xFF2A3040),
                       boxShadow: enabled
                           ? [
                               BoxShadow(
@@ -651,6 +384,240 @@ class _PromptBar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _EmptyConversationState extends StatelessWidget {
+  final AnimationController pulseController;
+
+  const _EmptyConversationState({super.key, required this.pulseController});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 700),
+              curve: Curves.easeOutBack,
+              builder: (context, value, child) {
+                return Opacity(
+                  opacity: value.clamp(0.0, 1.0),
+                  child: Transform.scale(
+                    scale: 0.5 + value * 0.5,
+                    child: child,
+                  ),
+                );
+              },
+              child: AnimatedBuilder(
+                animation: pulseController,
+                builder: (context, child) {
+                  final double scale = 1.0 + pulseController.value * 0.04;
+                  return Transform.scale(
+                    scale: scale,
+                    child: child,
+                  );
+                },
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    color: const Color(0xFF2B6CFF),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF2B6CFF).withValues(alpha: 0.35),
+                        blurRadius: 28,
+                        spreadRadius: 4,
+                      ),
+                      BoxShadow(
+                        color: const Color(0xFF6C3AED).withValues(alpha: 0.15),
+                        blurRadius: 40,
+                        spreadRadius: 8,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.favorite_rounded,
+                    color: Colors.white,
+                    size: 32,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            Text(
+              "Hello, I'm Symtomate",
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFFE9EDF1),
+                height: 1.3,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Your personal health assistant',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontSize: 15,
+                color: const Color(0xFF8A95A3),
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'What can I help with?',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontSize: 18,
+                color: const Color(0xFF6B7685),
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: const [
+                _ActionChip(
+                  icon: Icons.auto_awesome_mosaic_outlined,
+                  label: 'Analyze image',
+                ),
+                _ActionChip(
+                  icon: Icons.medication_outlined,
+                  label: 'Symptoms',
+                ),
+                _ActionChip(
+                  icon: Icons.history_rounded,
+                  label: 'History',
+                ),
+                _ActionChip(
+                  icon: Icons.more_horiz_rounded,
+                  label: 'More',
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatMessageList extends StatelessWidget {
+  final ScrollController controller;
+  final List<_ChatMessage> messages;
+
+  const _ChatMessageList({
+    super.key,
+    required this.controller,
+    required this.messages,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      controller: controller,
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.only(top: 8, bottom: 8),
+      itemCount: messages.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final _ChatMessage message = messages[index];
+        final bool isUser = message.role == _ChatMessageRole.user;
+
+        return Row(
+          mainAxisAlignment:
+              isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Flexible(
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 300),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                decoration: BoxDecoration(
+                  gradient: null,
+                  color: isUser ? const Color(0xFF003A76) : const Color(0xFF121923),
+                  borderRadius: BorderRadius.circular(isUser ? 34 : 18),
+                  border: Border.all(
+                    color: isUser
+                        ? const Color(0xFF0A4A8C)
+                        : const Color(0xFFE9EDF1).withValues(alpha: 0.07),
+                  ),
+                  boxShadow: isUser
+                      ? [
+                          BoxShadow(
+                            color: const Color(0xFF003A76).withValues(alpha: 0.42),
+                            blurRadius: 14,
+                            spreadRadius: -1,
+                            offset: const Offset(0, 5),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Text(
+                  message.text,
+                  style: TextStyle(
+                    color: isUser ? const Color(0xFFEFF5FF) : const Color(0xFFE3EAF2),
+                    fontSize: 15,
+                    height: 1.35,
+                    fontWeight: FontWeight.w500,
+                    fontFamily: 'Poppins',
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _MessageAvatar extends StatelessWidget {
+  final bool isUser;
+
+  const _MessageAvatar({required this.isUser});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isUser ? const Color(0xFF7E8792) : const Color(0xFF1B2430),
+        border: Border.all(
+          color: isUser
+              ? Colors.transparent
+              : const Color(0xFFE9EDF1).withValues(alpha: 0.08),
+        ),
+      ),
+      child: Icon(
+        isUser ? Icons.person_rounded : Icons.favorite_rounded,
+        size: 16,
+        color: isUser ? const Color(0xFFEDEFF2) : const Color(0xFF99C7FF),
+      ),
+    );
+  }
+}
+
+enum _ChatMessageRole { user, assistant }
+
+class _ChatMessage {
+  final _ChatMessageRole role;
+  final String text;
+  final DateTime timestamp;
+
+  const _ChatMessage({
+    required this.role,
+    required this.text,
+    required this.timestamp,
+  });
 }
 
 class _CircularIconButton extends StatefulWidget {
@@ -702,6 +669,10 @@ class _CircularIconButtonState extends State<_CircularIconButton> {
 }
 
 class _AppDrawer extends StatefulWidget {
+  final VoidCallback onNewChat;
+
+  const _AppDrawer({required this.onNewChat});
+
   @override
   State<_AppDrawer> createState() => _AppDrawerState();
 }
@@ -747,72 +718,13 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     return Drawer(
+      width: MediaQuery.of(context).size.width,
       backgroundColor: Colors.transparent,
       elevation: 0,
       child: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Color(0xFF060A12),
-              Color(0xFF0B1120),
-              Color(0xFF0A0E18),
-              Color(0xFF050810),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            stops: [0.0, 0.3, 0.7, 1.0],
-          ),
-        ),
+        color: const Color(0xFF060A12),
         child: Stack(
           children: [
-            // Top-left accent orb
-            AnimatedBuilder(
-              animation: _glowController,
-              builder: (context, _) {
-                final double pulse = 0.12 + _glowController.value * 0.10;
-                return Positioned(
-                  top: -50,
-                  left: -30,
-                  child: Container(
-                    width: 180,
-                    height: 180,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          const Color(0xFF2B6CFF).withValues(alpha: pulse),
-                          const Color(0xFF2B6CFF).withValues(alpha: 0.0),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-            // Bottom-right accent orb
-            AnimatedBuilder(
-              animation: _glowController,
-              builder: (context, _) {
-                final double pulse = 0.06 + (1 - _glowController.value) * 0.08;
-                return Positioned(
-                  bottom: -60,
-                  right: -40,
-                  child: Container(
-                    width: 160,
-                    height: 160,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          const Color(0xFF6C3AED).withValues(alpha: pulse),
-                          const Color(0xFF6C3AED).withValues(alpha: 0.0),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
             // Content
             SafeArea(
               child: Padding(
@@ -826,68 +738,18 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
                         parent: _slideController,
                         curve: const Interval(0.0, 0.4, curve: Curves.easeOut),
                       ),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(18),
-                          gradient: LinearGradient(
-                            colors: [
-                              const Color(0xFF2B6CFF).withValues(alpha: 0.12),
-                              const Color(0xFF6C3AED).withValues(alpha: 0.08),
-                              Colors.transparent,
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          border: Border.all(
-                            color: const Color(0xFF2B6CFF).withValues(alpha: 0.15),
-                            width: 1,
-                          ),
-                        ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(10),
-                                    gradient: const LinearGradient(
-                                      colors: [Color(0xFF2B6CFF), Color(0xFF6C3AED)],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(0xFF2B6CFF).withValues(alpha: 0.3),
-                                        blurRadius: 12,
-                                        spreadRadius: 1,
-                                      ),
-                                    ],
-                                  ),
-                                  child: const Icon(
-                                    Icons.favorite_rounded,
-                                    color: Colors.white,
-                                    size: 18,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                ShaderMask(
-                                  shaderCallback: (bounds) => const LinearGradient(
-                                    colors: [Color(0xFFE9EDF1), Color(0xFF99C7FF)],
-                                  ).createShader(bounds),
-                                  child: Text(
-                                    'Symtomate',
-                                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            Text(
+                              'Symtomate',
+                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                fontSize: 30,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFFE9EDF1),
+                              ),
                             ),
                             GestureDetector(
                               onTap: () => Navigator.of(context).pop(),
@@ -912,60 +774,62 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
                     // Login button
                     _buildAnimatedItem(
                       0,
-                      _DrawerButton(
-                        label: 'Login',
-                        icon: Icons.login_rounded,
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          Navigator.of(context).push(
-                            PageRouteBuilder(
-                              pageBuilder: (_, __, ___) => const LoginPage(),
-                              transitionsBuilder: (_, anim, __, child) {
-                                return FadeTransition(opacity: anim, child: child);
-                              },
-                              transitionDuration: const Duration(milliseconds: 300),
-                            ),
-                          );
-                        },
+                      Align(
+                        alignment: Alignment.center,
+                        child: SizedBox(
+                          width: 200,
+                          child: _DrawerButton(
+                            label: 'Login',
+                            icon: Icons.login_rounded,
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              Navigator.of(context).push(
+                                PageRouteBuilder(
+                                  pageBuilder: (_, __, ___) => const LoginPage(),
+                                  transitionsBuilder: (_, anim, __, child) {
+                                    return FadeTransition(opacity: anim, child: child);
+                                  },
+                                  transitionDuration: const Duration(milliseconds: 300),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
                     // Sign Up button
                     _buildAnimatedItem(
                       1,
-                      _DrawerButton(
-                        label: 'Sign Up',
-                        icon: Icons.person_add_rounded,
-                        isPrimary: true,
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          Navigator.of(context).push(
-                            PageRouteBuilder(
-                              pageBuilder: (_, __, ___) => const SignUpPage(),
-                              transitionsBuilder: (_, anim, __, child) {
-                                return FadeTransition(opacity: anim, child: child);
-                              },
-                              transitionDuration: const Duration(milliseconds: 300),
-                            ),
-                          );
-                        },
+                      Align(
+                        alignment: Alignment.center,
+                        child: SizedBox(
+                          width: 200,
+                          child: _DrawerButton(
+                            label: 'Sign Up',
+                            icon: Icons.person_add_rounded,
+                            isPrimary: true,
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              Navigator.of(context).push(
+                                PageRouteBuilder(
+                                  pageBuilder: (_, __, ___) => const SignUpPage(),
+                                  transitionsBuilder: (_, anim, __, child) {
+                                    return FadeTransition(opacity: anim, child: child);
+                                  },
+                                  transitionDuration: const Duration(milliseconds: 300),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
                       ),
                     ),
                     const Spacer(),
                     // Glowing divider
                     Container(
                       height: 1,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Colors.transparent,
-                            const Color(0xFF2B6CFF).withValues(alpha: 0.3),
-                            const Color(0xFF6C3AED).withValues(alpha: 0.2),
-                            Colors.transparent,
-                          ],
-                          stops: const [0.0, 0.3, 0.7, 1.0],
-                        ),
-                      ),
+                      color: const Color(0xFF2B6CFF),
                     ),
                     const SizedBox(height: 16),
                     // Settings
@@ -992,6 +856,11 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
                 ),
               ),
             ),
+            Positioned(
+              right: 12,
+              bottom: 62,
+              child: _buildNewChatButton(context),
+            ),
           ],
         ),
       ),
@@ -1010,6 +879,63 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildNewChatButton(BuildContext context) {
+    final Animation<double> appearAnimation = CurvedAnimation(
+      parent: _slideController,
+      curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
+    );
+
+    return AnimatedBuilder(
+      animation: appearAnimation,
+      builder: (context, child) {
+        return Opacity(
+          opacity: appearAnimation.value,
+          child: Transform.translate(
+            offset: Offset(0, 30 * (1 - appearAnimation.value)),
+            child: child,
+          ),
+        );
+      },
+      child: GestureDetector(
+        onTap: () {
+          Navigator.of(context).pop();
+          widget.onNewChat();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            color: const Color(0xFF2B6CFF),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF2B6CFF).withValues(alpha: 0.35),
+                blurRadius: 16,
+                spreadRadius: -2,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.edit_outlined, color: Colors.white, size: 17),
+              SizedBox(width: 8),
+              Text(
+                'New chat',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  fontFamily: 'Poppins',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1107,15 +1033,8 @@ class _DrawerButtonState extends State<_DrawerButton> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            gradient: widget.isPrimary
-                ? const LinearGradient(
-                    colors: [Color(0xFF2B6CFF), Color(0xFF6C3AED)],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                  )
-                : null,
             color: widget.isPrimary
-                ? null
+                ? const Color(0xFF2B6CFF)
                 : const Color(0xFFE9EDF1).withValues(alpha: 0.04),
             border: Border.all(
               width: 1,

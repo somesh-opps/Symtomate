@@ -42,57 +42,8 @@ class _SignUpPageState extends State<SignUpPage>
     return Scaffold(
       body: Stack(
         children: [
-          // Background gradient
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    const Color(0xFF05080D),
-                    const Color(0xFF0A111D).withValues(alpha: 0.95),
-                    const Color(0xFF030406),
-                  ],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-              ),
-            ),
-          ),
-          // Top-right orb
-          Positioned(
-            top: -70,
-            right: -50,
-            child: Container(
-              width: 200,
-              height: 200,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFF6C3AED).withValues(alpha: 0.18),
-                    const Color(0xFF6C3AED).withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Bottom-left orb
-          Positioned(
-            bottom: -50,
-            left: -30,
-            child: Container(
-              width: 160,
-              height: 160,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFF2B6CFF).withValues(alpha: 0.14),
-                    const Color(0xFF2B6CFF).withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
+          const Positioned.fill(
+            child: ColoredBox(color: Color(0xFF040607)),
           ),
           // Content
           SafeArea(
@@ -143,11 +94,7 @@ class _SignUpPageState extends State<SignUpPage>
                           height: 64,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(18),
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF6C3AED), Color(0xFF2B6CFF)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
+                            color: const Color(0xFF2B6CFF),
                             boxShadow: [
                               BoxShadow(
                                 color: const Color(0xFF6C3AED).withValues(alpha: 0.35),
@@ -166,18 +113,13 @@ class _SignUpPageState extends State<SignUpPage>
                       const SizedBox(height: 24),
                       // Title
                       Center(
-                        child: ShaderMask(
-                          shaderCallback: (bounds) => const LinearGradient(
-                            colors: [Color(0xFF99C7FF), Color(0xFFE9EDF1)],
-                          ).createShader(bounds),
-                          child: const Text(
-                            'Create Account',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: 'Poppins',
-                            ),
+                        child: const Text(
+                          'Create Account',
+                          style: TextStyle(
+                            color: Color(0xFFE9EDF1),
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            fontFamily: 'Poppins',
                           ),
                         ),
                       ),
@@ -266,14 +208,7 @@ class _SignUpPageState extends State<SignUpPage>
                           Expanded(
                             child: Container(
                               height: 1,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Colors.transparent,
-                                    const Color(0xFF6C3AED).withValues(alpha: 0.2),
-                                  ],
-                                ),
-                              ),
+                              color: const Color(0xFF2B6CFF),
                             ),
                           ),
                           const Padding(
@@ -291,14 +226,7 @@ class _SignUpPageState extends State<SignUpPage>
                           Expanded(
                             child: Container(
                               height: 1,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    const Color(0xFF2B6CFF).withValues(alpha: 0.2),
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
+                              color: const Color(0xFF2B6CFF),
                             ),
                           ),
                         ],
@@ -472,11 +400,7 @@ class _GradientButtonState extends State<_GradientButton> {
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            gradient: const LinearGradient(
-              colors: [Color(0xFF6C3AED), Color(0xFF2B6CFF)],
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-            ),
+            color: const Color(0xFF2B6CFF),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF6C3AED).withValues(alpha: 0.30),
