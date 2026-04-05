@@ -186,13 +186,13 @@ class _TopBar extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFF2B6CFF),
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: const Text(
                 'Login',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: Color(0xFF040607),
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   fontFamily: 'Poppins',
@@ -233,12 +233,12 @@ class _ActionChipState extends State<_ActionChip> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
             color: _pressed
-                ? const Color(0xFF2B6CFF).withValues(alpha: 0.08)
-                : const Color(0xFFE9EDF1).withValues(alpha: 0.03),
+              ? Colors.white.withValues(alpha: 0.08)
+              : const Color(0xFFE9EDF1).withValues(alpha: 0.03),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: _pressed
-                  ? const Color(0xFF2B6CFF).withValues(alpha: 0.25)
+                color: _pressed
+                  ? Colors.white.withValues(alpha: 0.25)
                   : const Color(0xFFE9EDF1).withValues(alpha: 0.08),
               width: 1,
             ),
@@ -246,7 +246,7 @@ class _ActionChipState extends State<_ActionChip> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(widget.icon, color: const Color(0xFF99C7FF), size: 17),
+              Icon(widget.icon, color: Colors.white, size: 17),
               const SizedBox(width: 7),
               Text(
                 widget.label,
@@ -285,7 +285,7 @@ class _PromptBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF2B6CFF).withValues(alpha: 0.06),
+            color: Colors.white.withValues(alpha: 0.06),
             blurRadius: 24,
             spreadRadius: 2,
             offset: const Offset(0, 4),
@@ -304,7 +304,7 @@ class _PromptBar extends StatelessWidget {
           color: const Color(0xFF141A23),
           borderRadius: BorderRadius.circular(28),
           border: Border.all(
-            color: const Color(0xFF2B6CFF).withValues(alpha: 0.12),
+            color: Colors.white.withValues(alpha: 0.12),
             width: 1.2,
           ),
         ),
@@ -332,7 +332,7 @@ class _PromptBar extends StatelessWidget {
                 controller: controller,
                 onSubmitted: onSubmit,
                 textInputAction: TextInputAction.send,
-                cursorColor: const Color(0xFF2B6CFF),
+                cursorColor: Colors.white,
                 style: const TextStyle(
                   color: Color(0xFFE3EAF2),
                   fontSize: 15,
@@ -379,11 +379,11 @@ class _PromptBar extends StatelessWidget {
                     height: 32,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
-                      color: enabled ? const Color(0xFF2B6CFF) : const Color(0xFF2A3040),
+                      color: enabled ? Colors.white : const Color(0xFF2A3040),
                       boxShadow: enabled
                           ? [
                               BoxShadow(
-                                color: const Color(0xFF2B6CFF).withValues(alpha: 0.3),
+                                color: Colors.white.withValues(alpha: 0.3),
                                 blurRadius: 10,
                                 spreadRadius: -1,
                               ),
@@ -392,7 +392,7 @@ class _PromptBar extends StatelessWidget {
                     ),
                     child: Icon(
                       Icons.arrow_upward_rounded,
-                      color: enabled ? Colors.white : const Color(0xFF596573),
+                      color: enabled ? Colors.black : const Color(0xFF596573),
                       size: 16,
                     ),
                   ),
@@ -446,15 +446,15 @@ class _EmptyConversationState extends StatelessWidget {
                   height: 72,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(20),
-                    color: const Color(0xFF2B6CFF),
+                    color: Colors.white,
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF2B6CFF).withValues(alpha: 0.35),
+                        color: Colors.white.withValues(alpha: 0.35),
                         blurRadius: 28,
                         spreadRadius: 4,
                       ),
                       BoxShadow(
-                        color: const Color(0xFF6C3AED).withValues(alpha: 0.15),
+                        color: Colors.white.withValues(alpha: 0.15),
                         blurRadius: 40,
                         spreadRadius: 8,
                       ),
@@ -671,12 +671,12 @@ class _CircularIconButtonState extends State<_CircularIconButton> {
           height: 38,
           decoration: BoxDecoration(
             color: _pressed
-                ? const Color(0xFF2B6CFF).withValues(alpha: 0.10)
+                ? Colors.white.withValues(alpha: 0.10)
                 : const Color(0xFFE9EDF1).withValues(alpha: 0.04),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: _pressed
-                  ? const Color(0xFF2B6CFF).withValues(alpha: 0.20)
+                  ? Colors.white.withValues(alpha: 0.20)
                   : const Color(0xFFE9EDF1).withValues(alpha: 0.08),
               width: 1,
             ),
@@ -912,10 +912,10 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            color: const Color(0xFF2B6CFF),
+            color: Colors.white,
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF2B6CFF).withValues(alpha: 0.35),
+                color: Colors.white.withValues(alpha: 0.35),
                 blurRadius: 16,
                 spreadRadius: -2,
                 offset: const Offset(0, 6),
@@ -925,12 +925,12 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.edit_outlined, color: Colors.white, size: 17),
+              Icon(Icons.edit_outlined, color: Color(0xFF040607), size: 17),
               SizedBox(width: 8),
               Text(
                 'New chat',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: Color(0xFF040607),
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   fontFamily: 'Poppins',
@@ -1064,7 +1064,7 @@ class _DrawerButtonState extends State<_DrawerButton> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             color: widget.isPrimary
-                ? const Color(0xFF2B6CFF)
+                ? Colors.white
                 : const Color(0xFFE9EDF1).withValues(alpha: 0.04),
             border: Border.all(
               width: 1,
@@ -1075,7 +1075,7 @@ class _DrawerButtonState extends State<_DrawerButton> {
             boxShadow: widget.isPrimary
                 ? [
                     BoxShadow(
-                      color: const Color(0xFF2B6CFF).withValues(alpha: 0.20),
+                      color: Colors.white.withValues(alpha: 0.20),
                       blurRadius: 12,
                       spreadRadius: -2,
                       offset: const Offset(0, 4),
@@ -1088,14 +1088,14 @@ class _DrawerButtonState extends State<_DrawerButton> {
             children: [
               Icon(
                 widget.icon,
-                color: widget.isPrimary ? Colors.white : const Color(0xFFB5C2CF),
+                color: widget.isPrimary ? Color(0xFF040607) : const Color(0xFFB5C2CF),
                 size: 16,
               ),
               const SizedBox(width: 8),
               Text(
                 widget.label,
                 style: TextStyle(
-                  color: widget.isPrimary ? Colors.white : const Color(0xFFD2D8DE),
+                  color: widget.isPrimary ? Color(0xFF040607) : const Color(0xFFD2D8DE),
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   fontFamily: 'Poppins',

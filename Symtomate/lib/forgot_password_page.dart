@@ -103,12 +103,12 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
                             borderRadius: BorderRadius.circular(22),
                             color: const Color(0xFF141A23),
                             border: Border.all(
-                              color: const Color(0xFF2B6CFF).withValues(alpha: 0.15),
+                              color: Colors.white.withValues(alpha: 0.15),
                               width: 1,
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF2B6CFF).withValues(alpha: 0.15),
+                                color: Colors.white.withValues(alpha: 0.15),
                                 blurRadius: 30,
                                 spreadRadius: 5,
                               ),
@@ -272,7 +272,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage>
                             children: [
                               Icon(
                                 Icons.info_outline_rounded,
-                                color: const Color(0xFF2B6CFF).withValues(alpha: 0.6),
+                                color: Colors.white.withValues(alpha: 0.6),
                                 size: 18,
                               ),
                               const SizedBox(width: 10),
@@ -329,7 +329,7 @@ class _GlassTextField extends StatelessWidget {
       child: TextField(
         controller: controller,
         keyboardType: keyboardType,
-        cursorColor: const Color(0xFF2B6CFF),
+        cursorColor: Colors.white,
         style: const TextStyle(
           color: Color(0xFFE3EAF2),
           fontSize: 15,
@@ -388,10 +388,10 @@ class _GradientButtonState extends State<_GradientButton> {
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            color: const Color(0xFF2B6CFF),
+            color: Colors.white,
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF2B6CFF).withValues(alpha: 0.30),
+                color: Colors.white.withValues(alpha: 0.30),
                 blurRadius: 20,
                 spreadRadius: -2,
                 offset: const Offset(0, 8),
@@ -402,7 +402,7 @@ class _GradientButtonState extends State<_GradientButton> {
             child: Text(
               widget.label,
               style: const TextStyle(
-                color: Colors.white,
+                color: Color(0xFF040607),
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
                 fontFamily: 'Poppins',

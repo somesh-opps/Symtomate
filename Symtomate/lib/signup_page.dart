@@ -94,10 +94,10 @@ class _SignUpPageState extends State<SignUpPage>
                           height: 64,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(18),
-                            color: const Color(0xFF2B6CFF),
+                            color: Colors.white,
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF6C3AED).withValues(alpha: 0.35),
+                                color: Colors.white.withValues(alpha: 0.35),
                                 blurRadius: 24,
                                 spreadRadius: 2,
                               ),
@@ -208,7 +208,7 @@ class _SignUpPageState extends State<SignUpPage>
                           Expanded(
                             child: Container(
                               height: 1,
-                              color: const Color(0xFF2B6CFF),
+                              color: Colors.white,
                             ),
                           ),
                           const Padding(
@@ -226,7 +226,7 @@ class _SignUpPageState extends State<SignUpPage>
                           Expanded(
                             child: Container(
                               height: 1,
-                              color: const Color(0xFF2B6CFF),
+                              color: Colors.white,
                             ),
                           ),
                         ],
@@ -280,7 +280,7 @@ class _SignUpPageState extends State<SignUpPage>
                                 TextSpan(
                                   text: 'Login',
                                   style: TextStyle(
-                                    color: Color(0xFF6C3AED),
+                                    color: Colors.white,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -333,7 +333,7 @@ class _GlassTextField extends StatelessWidget {
         controller: controller,
         obscureText: obscureText,
         keyboardType: keyboardType,
-        cursorColor: const Color(0xFF6C3AED),
+        cursorColor: Colors.white,
         style: const TextStyle(
           color: Color(0xFFE3EAF2),
           fontSize: 15,
@@ -400,10 +400,10 @@ class _GradientButtonState extends State<_GradientButton> {
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            color: const Color(0xFF2B6CFF),
+            color: Colors.white,
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF6C3AED).withValues(alpha: 0.30),
+                color: Colors.white.withValues(alpha: 0.30),
                 blurRadius: 20,
                 spreadRadius: -2,
                 offset: const Offset(0, 8),
@@ -414,7 +414,7 @@ class _GradientButtonState extends State<_GradientButton> {
             child: Text(
               widget.label,
               style: const TextStyle(
-                color: Colors.white,
+                color: Color(0xFF040607),
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
                 fontFamily: 'Poppins',
