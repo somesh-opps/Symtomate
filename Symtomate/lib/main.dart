@@ -500,6 +500,23 @@ class _TopBarState extends State<_TopBar> {
                           ],
                         ),
                       ),
+                      PopupMenuItem<String>(
+                        value: 'logout',
+                        child: Row(
+                          children: const [
+                            Icon(Icons.logout_rounded, color: Color(0xFFD2D8DE), size: 20),
+                            SizedBox(width: 12),
+                            Text(
+                              'Logout',
+                              style: TextStyle(
+                                color: Color(0xFFE3EAF2),
+                                fontSize: 14,
+                                fontFamily: 'Poppins',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                     color: const Color(0xFF141A23),
                     elevation: 8,
@@ -523,6 +540,8 @@ class _TopBarState extends State<_TopBar> {
                           backgroundColor: Color(0xFF1B2430),
                         ),
                       );
+                    } else if (value == 'logout') {
+                      widget.onLogout();
                     }
                   });
                 },
