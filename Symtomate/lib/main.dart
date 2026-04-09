@@ -4,6 +4,8 @@ import 'api_service.dart';
 import 'drawers/after_login_drawer.dart';
 import 'drawers/before_login_drawer.dart';
 import 'login_page.dart';
+import 'profile_page.dart';
+import 'settings_page.dart';
 import 'user_session.dart';
 
 void main() {
@@ -93,6 +95,8 @@ class _AssistantHomePageState extends State<AssistantHomePage>
     if (text.isEmpty) {
       return;
     }
+    const String assistantReply =
+        'Hello! Welcome to Symtomate. How can I help you today?';
 
     setState(() {
       _messages.add(
@@ -138,6 +142,60 @@ class _AssistantHomePageState extends State<AssistantHomePage>
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Error saving message: $e'),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    }
+
+    await Future<void>.delayed(const Duration(milliseconds: 420));
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _messages.add(
+        _ChatMessage(
+          role: _ChatMessageRole.assistant,
+          text: assistantReply,
+          timestamp: DateTime.now(),
+        ),
+      );
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_chatScrollController.hasClients) {
+        return;
+      }
+      _chatScrollController.animateTo(
+        _chatScrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOut,
+      );
+    });
+
+    if (_sessionManager.isLoggedIn) {
+      try {
+        final response = await ApiService.sendChatMessage(
+          userId: _sessionManager.currentUser!.userId,
+          sessionId: _currentSessionId,
+          text: assistantReply,
+          role: 'assistant',
+        );
+        if (!response.success && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to save assistant message: ${response.message}'),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error saving assistant message: $e'),
               duration: const Duration(seconds: 2),
             ),
           );
@@ -525,19 +583,18 @@ class _TopBarState extends State<_TopBar> {
                     ),
                   ).then((value) {
                     if (value == 'profile') {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Profile'),
-                          behavior: SnackBarBehavior.floating,
-                          backgroundColor: Color(0xFF1B2430),
+                      if (widget.user == null) {
+                        return;
+                      }
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ProfilePage(user: widget.user!),
                         ),
                       );
                     } else if (value == 'settings') {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Settings'),
-                          behavior: SnackBarBehavior.floating,
-                          backgroundColor: Color(0xFF1B2430),
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const SettingsPage(),
                         ),
                       );
                     } else if (value == 'logout') {
