@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import 'api_service.dart';
+import 'drawers/after_login_drawer.dart';
+import 'drawers/before_login_drawer.dart';
 import 'login_page.dart';
 import 'user_session.dart';
 
@@ -58,6 +60,9 @@ class _AssistantHomePageState extends State<AssistantHomePage>
   final TextEditingController _promptController = TextEditingController();
   final ScrollController _chatScrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
+  List<dynamic> _chatHistory = <dynamic>[];
+  bool _isLoadingChatHistory = false;
+  bool _hasLoadedChatHistory = false;
   late final AnimationController _pulseController;
   final UserSessionManager _sessionManager = UserSessionManager();
   late String _currentSessionId;
@@ -70,6 +75,9 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       duration: const Duration(milliseconds: 2800),
     )..repeat(reverse: true);
     _currentSessionId = const Uuid().v4();
+    if (_sessionManager.isLoggedIn && _sessionManager.currentUser != null) {
+      _loadChatHistoryOnce();
+    }
   }
 
   @override
@@ -150,13 +158,88 @@ class _AssistantHomePageState extends State<AssistantHomePage>
     setState(() {
       _sessionManager.logout();
       _messages.clear();
+      _chatHistory = <dynamic>[];
+      _isLoadingChatHistory = false;
+      _hasLoadedChatHistory = false;
     });
   }
 
   void _handleLoginSuccess(UserSession user) {
     setState(() {
       _sessionManager.setUser(user);
+      _chatHistory = <dynamic>[];
+      _isLoadingChatHistory = false;
+      _hasLoadedChatHistory = false;
     });
+    _loadChatHistoryOnce();
+  }
+
+  Future<void> _loadChatHistoryOnce() async {
+    if (!_sessionManager.isLoggedIn || _sessionManager.currentUser == null) {
+      return;
+    }
+    if (_hasLoadedChatHistory || _isLoadingChatHistory) {
+      return;
+    }
+
+    setState(() => _isLoadingChatHistory = true);
+
+    final response = await ApiService.getChatHistory(
+      userId: _sessionManager.currentUser!.userId,
+      limit: 20,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      if (response.success) {
+        _chatHistory = List<dynamic>.from(response.data['chat_history'] ?? <dynamic>[]);
+        _hasLoadedChatHistory = true;
+      }
+      _isLoadingChatHistory = false;
+    });
+  }
+
+  Future<void> _deleteChatFromCache({
+    required String sessionId,
+    required String title,
+    required int index,
+  }) async {
+    if (!_sessionManager.isLoggedIn || _sessionManager.currentUser == null) {
+      return;
+    }
+
+    final response = await ApiService.deleteChatSession(
+      userId: _sessionManager.currentUser!.userId,
+      sessionId: sessionId,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    if (response.success) {
+      setState(() {
+        if (index >= 0 && index < _chatHistory.length) {
+          _chatHistory.removeAt(index);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chat history deleted'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(response.message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   Future<void> _openSavedChat(String sessionId) async {
@@ -226,13 +309,29 @@ class _AssistantHomePageState extends State<AssistantHomePage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      drawer: _AppDrawer(
-        onNewChat: _startNewChat,
-        isLoggedIn: _sessionManager.isLoggedIn,
-        user: _sessionManager.currentUser,
-        onLogout: _handleLogout,
-        onSelectChat: _openSavedChat,
-      ),
+      drawer: _sessionManager.isLoggedIn && _sessionManager.currentUser != null
+          ? AfterLoginDrawer(
+              user: _sessionManager.currentUser!,
+              onNewChat: _startNewChat,
+              onLogout: _handleLogout,
+              onSelectChat: _openSavedChat,
+              chatHistory: _chatHistory,
+              isLoadingHistory: _isLoadingChatHistory,
+              onDeleteChat: _deleteChatFromCache,
+            )
+          : BeforeLoginDrawer(
+              onLoginOrSignup: () {
+                Navigator.of(context).push(
+                  PageRouteBuilder(
+                    pageBuilder: (_, __, ___) => LoginPage(onLoginSuccess: _handleLoginSuccess),
+                    transitionsBuilder: (_, anim, __, child) {
+                      return FadeTransition(opacity: anim, child: child);
+                    },
+                    transitionDuration: const Duration(milliseconds: 300),
+                  ),
+                );
+              },
+            ),
       body: Stack(
         children: [
           // Solid background (no gradient)
