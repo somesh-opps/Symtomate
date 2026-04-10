@@ -95,8 +95,6 @@ class _AssistantHomePageState extends State<AssistantHomePage>
     if (text.isEmpty) {
       return;
     }
-    const String assistantReply =
-        'Hello! Welcome to Symtomate. How can I help you today?';
 
     setState(() {
       _messages.add(
@@ -149,10 +147,14 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       }
     }
 
-    await Future<void>.delayed(const Duration(milliseconds: 420));
+    final response = await ApiService.generateReply(message: text);
     if (!mounted) {
       return;
     }
+
+    final String assistantReply = response.success
+        ? (response.data['reply'] ?? response.data['response'] ?? response.message).toString()
+        : 'Unable to reach the backend: ${response.message}';
 
     setState(() {
       _messages.add(
@@ -229,6 +231,7 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       _isLoadingChatHistory = false;
       _hasLoadedChatHistory = false;
     });
+    _startNewChat();
     _loadChatHistoryOnce();
   }
 

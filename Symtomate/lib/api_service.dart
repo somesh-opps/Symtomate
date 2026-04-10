@@ -146,6 +146,17 @@ class ApiService {
     );
   }
 
+  static Future<ApiResponse> generateReply({
+    required String message,
+  }) {
+    return _post(
+      '/chat',
+      <String, dynamic>{
+        'message': message,
+      },
+    );
+  }
+
   static Future<ApiResponse> _post(
     String path,
     Map<String, dynamic> body,
