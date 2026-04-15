@@ -59,6 +59,11 @@ class AssistantHomePage extends StatefulWidget {
 
 class _AssistantHomePageState extends State<AssistantHomePage>
     with SingleTickerProviderStateMixin {
+  static final RegExp _goodbyeIntentPattern = RegExp(
+    r'\b(bye|goodbye|see\s*you|see\s*ya|take\s*care|later|gn|good\s*night)\b',
+    caseSensitive: false,
+  );
+
   final TextEditingController _promptController = TextEditingController();
   final ScrollController _chatScrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
@@ -90,6 +95,70 @@ class _AssistantHomePageState extends State<AssistantHomePage>
     super.dispose();
   }
 
+  bool _isGoodbyeIntent(String text) {
+    return _goodbyeIntentPattern.hasMatch(text);
+  }
+
+  String _buildGoodbyeMessage({String? name}) {
+    final String displayName = (name ?? '').trim();
+    if (displayName.isNotEmpty) {
+      return 'Goodbye, $displayName. Take care, stay hydrated, and reach out any time you need support.';
+    }
+    return 'Goodbye for now. Take care, stay hydrated, and come back any time you need support.';
+  }
+
+  String _extractAssistantReply(ApiResponse response) {
+    if (!response.success) {
+      return 'I could not generate a reply right now. Please try again in a moment.';
+    }
+
+    final String reply = (
+      response.data['reply'] ?? response.data['response'] ?? response.message
+    ).toString().trim();
+
+    if (reply.isNotEmpty) {
+      return reply;
+    }
+
+    return 'I am here to help. Share your symptoms, how long they have lasted, and any medicines you are taking.';
+  }
+
+  Future<void> _saveMessageIfLoggedIn({
+    required String text,
+    required String role,
+  }) async {
+    if (!_sessionManager.isLoggedIn) {
+      return;
+    }
+
+    try {
+      final response = await ApiService.sendChatMessage(
+        userId: _sessionManager.currentUser!.userId,
+        sessionId: _currentSessionId,
+        text: text,
+        role: role,
+      );
+
+      if (!response.success && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to save $role message: ${response.message}'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error saving $role message: $e'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    }
+  }
+
   void _submitPrompt([String? input]) async {
     final String text = (input ?? _promptController.text).trim();
     if (text.isEmpty) {
@@ -118,43 +187,18 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       );
     });
 
-    // Save message to MongoDB if user is logged in
-    if (_sessionManager.isLoggedIn) {
-      try {
-        final response = await ApiService.sendChatMessage(
-          userId: _sessionManager.currentUser!.userId,
-          sessionId: _currentSessionId,
-          text: text,
-          role: 'user',
-        );
-        if (!response.success && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to save message: ${response.message}'),
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error saving message: $e'),
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
+    await _saveMessageIfLoggedIn(text: text, role: 'user');
+
+    final String assistantReply;
+    if (_isGoodbyeIntent(text)) {
+      assistantReply = _buildGoodbyeMessage(name: _sessionManager.currentUser?.name);
+    } else {
+      final response = await ApiService.generateReply(message: text);
+      if (!mounted) {
+        return;
       }
+      assistantReply = _extractAssistantReply(response);
     }
-
-    final response = await ApiService.generateReply(message: text);
-    if (!mounted) {
-      return;
-    }
-
-    final String assistantReply = response.success
-        ? (response.data['reply'] ?? response.data['response'] ?? response.message).toString()
-        : 'Unable to reach the backend: ${response.message}';
 
     setState(() {
       _messages.add(
@@ -177,33 +221,7 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       );
     });
 
-    if (_sessionManager.isLoggedIn) {
-      try {
-        final response = await ApiService.sendChatMessage(
-          userId: _sessionManager.currentUser!.userId,
-          sessionId: _currentSessionId,
-          text: assistantReply,
-          role: 'assistant',
-        );
-        if (!response.success && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to save assistant message: ${response.message}'),
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Error saving assistant message: $e'),
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
-      }
-    }
+    await _saveMessageIfLoggedIn(text: assistantReply, role: 'assistant');
   }
 
   void _startNewChat() {
@@ -215,6 +233,9 @@ class _AssistantHomePageState extends State<AssistantHomePage>
   }
 
   void _handleLogout() {
+    final String goodbyeMessage =
+        _buildGoodbyeMessage(name: _sessionManager.currentUser?.name);
+
     setState(() {
       _sessionManager.logout();
       _messages.clear();
@@ -222,6 +243,18 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       _isLoadingChatHistory = false;
       _hasLoadedChatHistory = false;
     });
+
+    if (!mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(goodbyeMessage),
+        duration: const Duration(seconds: 3),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   void _handleLoginSuccess(UserSession user) {
