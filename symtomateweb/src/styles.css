@@ -1,0 +1,252 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+
+  --font-sans:
+    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/* Dark-first design. Light tokens kept as fallback only. */
+:root {
+  --radius: 0.875rem;
+
+  /* Symtomate dark palette */
+  --background: oklch(0.14 0.005 260);
+  --foreground: oklch(0.96 0.005 260);
+
+  --surface: oklch(0.18 0.008 260);
+  --surface-foreground: oklch(0.96 0.005 260);
+
+  --card: oklch(0.2 0.008 260 / 0.55);
+  --card-foreground: oklch(0.96 0.005 260);
+
+  --popover: oklch(0.2 0.01 260);
+  --popover-foreground: oklch(0.96 0.005 260);
+
+  /* Calm teal accent */
+  --primary: oklch(0.78 0.12 195);
+  --primary-foreground: oklch(0.16 0.02 260);
+
+  --secondary: oklch(0.24 0.01 260);
+  --secondary-foreground: oklch(0.96 0.005 260);
+
+  --muted: oklch(0.22 0.008 260);
+  --muted-foreground: oklch(0.7 0.015 260);
+
+  --accent: oklch(0.78 0.12 195);
+  --accent-foreground: oklch(0.16 0.02 260);
+
+  --destructive: oklch(0.65 0.21 25);
+  --destructive-foreground: oklch(0.98 0.005 260);
+
+  --warning: oklch(0.78 0.16 60);
+  --warning-foreground: oklch(0.16 0.02 260);
+
+  --border: oklch(1 0 0 / 0.08);
+  --input: oklch(1 0 0 / 0.1);
+  --ring: oklch(0.78 0.12 195 / 0.6);
+
+  --chart-1: oklch(0.78 0.12 195);
+  --chart-2: oklch(0.7 0.14 240);
+  --chart-3: oklch(0.78 0.16 60);
+  --chart-4: oklch(0.65 0.21 25);
+  --chart-5: oklch(0.6 0.18 300);
+
+  --sidebar: oklch(0.16 0.008 260);
+  --sidebar-foreground: oklch(0.96 0.005 260);
+  --sidebar-primary: oklch(0.78 0.12 195);
+  --sidebar-primary-foreground: oklch(0.16 0.02 260);
+  --sidebar-accent: oklch(0.22 0.01 260);
+  --sidebar-accent-foreground: oklch(0.96 0.005 260);
+  --sidebar-border: oklch(1 0 0 / 0.06);
+  --sidebar-ring: oklch(0.78 0.12 195 / 0.6);
+
+  /* Gradients & shadows */
+  --gradient-hero:
+    radial-gradient(
+      ellipse 80% 50% at 50% -20%,
+      color-mix(in oklab, var(--primary) 25%, transparent),
+      transparent 70%
+    );
+  --gradient-glow:
+    radial-gradient(
+      circle at 30% 30%,
+      color-mix(in oklab, var(--primary) 18%, transparent),
+      transparent 60%
+    );
+  --shadow-glass: 0 1px 0 0 oklch(1 0 0 / 0.04) inset, 0 10px 40px -20px oklch(0 0 0 / 0.6);
+  --shadow-glow: 0 0 60px -10px color-mix(in oklab, var(--primary) 40%, transparent);
+}
+
+.dark {
+  /* Same palette — app is dark by default */
+  --background: oklch(0.14 0.005 260);
+  --foreground: oklch(0.96 0.005 260);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-image:
+      radial-gradient(
+        ellipse 60% 50% at 20% 0%,
+        color-mix(in oklab, var(--primary) 8%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        ellipse 60% 50% at 100% 100%,
+        color-mix(in oklab, oklch(0.7 0.14 240) 6%, transparent),
+        transparent 60%
+      );
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 35%, transparent);
+    color: var(--foreground);
+  }
+}
+
+@layer components {
+  .glass {
+    background-color: color-mix(in oklab, var(--surface) 55%, transparent);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-glass);
+  }
+
+  .glass-strong {
+    background-color: color-mix(in oklab, var(--surface) 75%, transparent);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-glass);
+  }
+
+  .text-gradient {
+    background: linear-gradient(
+      135deg,
+      var(--foreground) 0%,
+      color-mix(in oklab, var(--primary) 70%, var(--foreground)) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .anim-fade-in {
+    animation: fadeIn 0.4s ease-out both;
+  }
+  .anim-slide-up {
+    animation: slideUp 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .anim-slide-in-left {
+    animation: slideInLeft 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes pulseDot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.typing-dot {
+  animation: pulseDot 1.2s infinite ease-in-out both;
+}
