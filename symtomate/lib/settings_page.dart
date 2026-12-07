@@ -274,7 +274,7 @@ class _ToggleCard extends StatelessWidget {
           Switch(
             value: value,
             onChanged: onChanged,
-            activeColor: const Color(0xFF99C7FF),
+            activeThumbColor: const Color(0xFF99C7FF),
             inactiveThumbColor: const Color(0xFF8A95A3),
             inactiveTrackColor: const Color(0xFF1B2430),
           ),

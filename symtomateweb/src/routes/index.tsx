@@ -6,7 +6,7 @@ import {
   MessagesSquare,
   Sparkles,
   History,
-  Lock,
+  Mic,
   ArrowRight,
   ShieldAlert,
   Stethoscope,
@@ -130,6 +130,11 @@ function Landing() {
               body: "Describe how you feel in plain language. Get a thoughtful, structured reply.",
             },
             {
+              icon: Mic,
+              title: "Voice input",
+              body: "Speak your symptoms instead of typing. Our AI understands natural speech.",
+            },
+            {
               icon: Sparkles,
               title: "AI guidance",
               body: "Local guidance with short paragraphs, clear next steps, and no medical jargon.",
@@ -138,11 +143,6 @@ function Landing() {
               icon: History,
               title: "Session history",
               body: "Every conversation auto-saves so you can revisit what you discussed.",
-            },
-            {
-              icon: Lock,
-              title: "Privacy first",
-              body: "Your data stays on your device by default. You stay in control.",
             },
           ].map(({ icon: Icon, title, body }) => (
             <div

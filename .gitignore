@@ -3,6 +3,7 @@ ai-model/
 
 # Python
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *$py.class
 *.so
@@ -25,8 +26,13 @@ share/python-wheels/
 *.egg
 MANIFEST
 .venv/
-.env
 .venv.bak
+
+# ── Environment / Secrets — NEVER commit real credentials ──
+.env
+.env.local
+.env.*.local
+# .env.example is safe to commit
 
 # IDE
 .vscode/
@@ -48,5 +54,11 @@ Colab/
 
 .HuggingFace/
 
-backend/
+# Backend — generated / sensitive files only
+backend/__pycache__/
+backend/uploads/
+backend/*.log
+
+# Virtual environments
 venvlinux/
+venv/

@@ -5,6 +5,7 @@ export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
+  imageUrl?: string;
   createdAt: string;
 };
 
@@ -20,9 +21,14 @@ type ChatState = {
   sessions: ChatSession[];
   activeSessionId: string | null;
   newSession: () => string;
+  replaceSessions: (sessions: ChatSession[], activeSessionId?: string | null) => void;
   setActive: (id: string) => void;
-  addMessage: (sessionId: string, msg: Omit<ChatMessage, "id" | "createdAt">) => ChatMessage;
+  addMessage: (
+    sessionId: string,
+    msg: Omit<ChatMessage, "id" | "createdAt">,
+  ) => ChatMessage;
   updateMessage: (sessionId: string, messageId: string, content: string) => void;
+  setSessionMessages: (sessionId: string, messages: ChatMessage[]) => void;
   renameSession: (id: string, title: string) => void;
   deleteSession: (id: string) => void;
   clearAll: () => void;
@@ -50,6 +56,16 @@ export const useChatStore = create<ChatState>()(
         };
         set({ sessions: [session, ...get().sessions], activeSessionId: id });
         return id;
+      },
+      replaceSessions: (sessions, activeSessionId) => {
+        const sorted = [...sessions].sort((a, b) =>
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+        );
+        const fallbackActive = sorted[0]?.id ?? null;
+        set({
+          sessions: sorted,
+          activeSessionId: activeSessionId === undefined ? fallbackActive : activeSessionId,
+        });
       },
       setActive: (id) => set({ activeSessionId: id }),
       addMessage: (sessionId, msg) => {
@@ -83,6 +99,19 @@ export const useChatStore = create<ChatState>()(
                   messages: s.messages.map((m) =>
                     m.id === messageId ? { ...m, content } : m,
                   ),
+                  updatedAt: new Date().toISOString(),
+                },
+          ),
+        });
+      },
+      setSessionMessages: (sessionId, messages) => {
+        set({
+          sessions: get().sessions.map((s) =>
+            s.id !== sessionId
+              ? s
+              : {
+                  ...s,
+                  messages,
                   updatedAt: new Date().toISOString(),
                 },
           ),

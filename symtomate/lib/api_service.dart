@@ -19,12 +19,13 @@ class ApiResponse {
 class ApiService {
   static const String _configuredBaseUrl = String.fromEnvironment(
     'BACKEND_URL',
-    defaultValue: '',
+    defaultValue: '',//need to add this url when using ngrok or any other tunneling service for external access to the backend and running server in colab
+    
   );
-
+// https://passivism-rind-countless.ngrok-free.dev
   static const String _androidHostMachineUrl = String.fromEnvironment(
     'ANDROID_LAN_BACKEND_URL',
-    defaultValue: 'http://192.168.1.5:5000',
+    defaultValue: 'http://192.168.1.4:5000',
   );
 
   static List<String> get _baseUrls {
@@ -165,9 +166,10 @@ class ApiService {
   }
 
   static Future<ApiResponse> sendImageMessage({
-    required String userId,
-    required String sessionId,
+    String? userId,
+    String? sessionId,
     required String imagePath,
+    String? text,
   }) async {
     final triedUrls = <String>[];
 
@@ -176,9 +178,17 @@ class ApiService {
       try {
         final uri = Uri.parse('$baseUrl/api/chat/image');
         final request = http.MultipartRequest('POST', uri)
-          ..files.add(await http.MultipartFile.fromPath('image', imagePath))
-          ..fields['user_id'] = userId
-          ..fields['session_id'] = sessionId;
+          ..files.add(await http.MultipartFile.fromPath('image', imagePath));
+
+        if (userId != null && userId.trim().isNotEmpty) {
+          request.fields['user_id'] = userId.trim();
+        }
+        if (sessionId != null && sessionId.trim().isNotEmpty) {
+          request.fields['session_id'] = sessionId.trim();
+        }
+        if (text != null && text.trim().isNotEmpty) {
+          request.fields['text'] = text.trim();
+        }
 
         final streamed = await request.send().timeout(const Duration(seconds: 60));
         final body = await streamed.stream.bytesToString();

@@ -250,3 +250,14 @@
 .typing-dot {
   animation: pulseDot 1.2s infinite ease-in-out both;
 }
+
+/* Hide scrollbars globally while maintaining scrollability */
+::-webkit-scrollbar {
+  display: none;
+}
+
+html,
+body {
+  -ms-overflow-style: none; /* IE and Edge */
+  scrollbar-width: none; /* Firefox */
+}

@@ -37,12 +37,13 @@ function SettingsPage() {
   const clearChats = useChatStore((s) => s.clearAll);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     clearChats();
-    logOut();
     setConfirmDelete(false);
     toast.success("Account deleted");
-    navigate({ to: "/" });
+    // Navigate first, then clear auth to prevent RequireAuth intercepting the redirect
+    await navigate({ to: "/", replace: true });
+    logOut();
   };
 
   return (

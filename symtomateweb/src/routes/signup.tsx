@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useState } from "react";
 import { useAuthStore } from "@/lib/auth-store";
+import { useChatStore } from "@/lib/chat-store";
 import { toast } from "sonner";
 import { Eye, EyeOff } from "lucide-react";
 
@@ -32,6 +33,7 @@ function passwordStrength(pw: string): { label: string; score: number } {
 function SignUp() {
   const navigate = useNavigate();
   const signUp = useAuthStore((s) => s.signUp);
+  const clearChats = useChatStore((s) => s.clearAll);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +44,7 @@ function SignUp() {
 
   const strength = passwordStrength(password);
 
-  const submit = () => {
+  const submit = async () => {
     const e: Record<string, string> = {};
     if (name.trim().length < 2) e.name = "Please enter your name";
     if (!/^\S+@\S+\.\S+$/.test(email)) e.email = "Enter a valid email";
@@ -52,11 +54,22 @@ function SignUp() {
     if (Object.keys(e).length > 0) return;
 
     setSubmitting(true);
-    setTimeout(() => {
-      signUp(name.trim(), email.trim().toLowerCase());
-      toast.success("Welcome to Symtomate");
-      navigate({ to: "/chat" });
-    }, 400);
+    const result = await signUp(
+      name.trim(),
+      email.trim().toLowerCase(),
+      password,
+      confirm,
+    );
+    setSubmitting(false);
+
+    if (!result.success) {
+      toast.error(result.message || "Could not create account");
+      return;
+    }
+
+    clearChats();
+    toast.success(result.message || "Welcome to Symtomate");
+    navigate({ to: "/chat" });
   };
 
   return (

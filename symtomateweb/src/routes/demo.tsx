@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { MessageBubble } from "@/components/MessageBubble";
 import { Button } from "@/components/ui/button";
 import { PublicNav } from "@/components/PublicNav";
-import { generateLocalReply } from "@/lib/local-chat-reply";
+import { ApiService } from "@/lib/api-service";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { Mic, Paperclip, RotateCcw, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ type DemoMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
+  imageUrl?: string;
 };
 
 const SUGGESTIONS = [
@@ -19,6 +20,34 @@ const SUGGESTIONS = [
   "Stomach pain after meals",
   "Trouble sleeping for a week",
 ];
+
+const STATUS_LIKE_REPLIES = new Set([
+  "reply generated successfully",
+  "request successful",
+  "request failed",
+  "image analyzed successfully",
+]);
+
+function getAssistantReplyFromResponse(response: {
+  success: boolean;
+  message: string;
+  data: Record<string, unknown>;
+}): string {
+  if (!response.success) {
+    throw new Error(response.message || "Unable to generate a reply right now.");
+  }
+
+  const directReply = typeof response.data.reply === "string" ? response.data.reply : "";
+  const altReply = typeof response.data.response === "string" ? response.data.response : "";
+  const text = (directReply || altReply).trim();
+  const lowered = text.toLowerCase();
+
+  if (!text || STATUS_LIKE_REPLIES.has(lowered)) {
+    throw new Error("Received an invalid assistant reply. Please try again.");
+  }
+
+  return text;
+}
 
 export const Route = createFileRoute("/demo")({
   head: () => ({
@@ -37,8 +66,13 @@ function DemoPage() {
   const [messages, setMessages] = useState<DemoMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -74,35 +108,175 @@ function DemoPage() {
     ]);
 
     try {
-      const reply = await new Promise<string>((resolve) => {
-        window.setTimeout(() => resolve(generateLocalReply(text)), 250);
-      });
+      const response = await ApiService.generateReply({ message: text });
+      
+      if (!response.success) {
+        throw new Error(response.message || "Unable to generate a reply right now.");
+      }
+
+      const directReply = typeof response.data.reply === "string" ? response.data.reply : "";
+      const altReply = typeof response.data.response === "string" ? response.data.response : "";
+      const reply = (directReply || altReply).trim();
+
+      if (!reply) {
+        throw new Error("Received an invalid assistant reply. Please try again.");
+      }
 
       setMessages((prev) =>
         prev.map((m) => (m.id === pendingId ? { ...m, content: reply } : m)),
       );
     } catch (err) {
       console.error(err);
+      const errorMessage = err instanceof Error ? err.message : "Something went wrong. Please try again.";
       setMessages((prev) =>
         prev.map((m) =>
           m.id === pendingId
             ? {
                 ...m,
-                content: "> ⚠️ **Something went wrong**\n\nPlease try again in a moment.",
+                content: `> ⚠️ **Error**: ${errorMessage}`,
               }
             : m,
         ),
       );
-      toast.error("Something went wrong. Please try again.");
+      toast.error(errorMessage);
     } finally {
       setSending(false);
     }
+  };
+
+  const handleImageUpload = async (file: File) => {
+    if (sending) return;
+
+    const textContext = input.trim();
+    setInput("");
+    setSending(true);
+
+    const previewUrl = URL.createObjectURL(file);
+    const pendingId = crypto.randomUUID();
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: textContext,
+        imageUrl: previewUrl,
+      },
+      { id: pendingId, role: "assistant", content: "" },
+    ]);
+
+    try {
+      const response = await ApiService.sendImageMessage({
+        image: file,
+        text: textContext || undefined,
+      });
+
+      const reply = getAssistantReplyFromResponse(response);
+      const persistedImageUrl = typeof response.data.image_url === "string" ? response.data.image_url : previewUrl;
+
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id === pendingId) return { ...m, content: reply };
+          if (m.imageUrl === previewUrl) return { ...m, imageUrl: persistedImageUrl };
+          return m;
+        }),
+      );
+    } catch (err) {
+      console.error(err);
+      const errorMessage = err instanceof Error ? err.message : "Something went wrong. Please try again.";
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === pendingId
+            ? {
+                ...m,
+                content: `> ⚠️ **Error**: ${errorMessage}`,
+              }
+            : m,
+        ),
+      );
+      toast.error(errorMessage);
+    } finally {
+      URL.revokeObjectURL(previewUrl);
+      setSending(false);
+    }
+  };
+
+  const onPickImage = () => {
+    imageInputRef.current?.click();
+  };
+
+  const onImageSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select a valid image file");
+      return;
+    }
+
+    await handleImageUpload(file);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
+    }
+  };
+
+  const handleVoiceInput = async () => {
+    if (isTranscribing) return;
+
+    if (!isRecording) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mediaRecorder = new MediaRecorder(stream);
+        mediaRecorderRef.current = mediaRecorder;
+        audioChunksRef.current = [];
+
+        mediaRecorder.ondataavailable = (e) => {
+          audioChunksRef.current.push(e.data);
+        };
+
+        mediaRecorder.start();
+        setIsRecording(true);
+      } catch (err) {
+        console.error('Microphone access error:', err);
+        toast.error('Microphone access denied');
+      }
+    } else {
+      try {
+        setIsTranscribing(true);
+        const mediaRecorder = mediaRecorderRef.current;
+        if (!mediaRecorder) return;
+
+        mediaRecorder.stop();
+        setIsRecording(false);
+
+        await new Promise((resolve) => {
+          mediaRecorder.onstop = resolve;
+        });
+
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        audioChunksRef.current = [];
+
+        if (mediaRecorder.stream) {
+          mediaRecorder.stream.getTracks().forEach((track) => track.stop());
+        }
+
+        const result = await ApiService.transcribeAudio(audioBlob);
+
+        if (result.success && result.data.text) {
+          setInput(result.data.text);
+        } else {
+          toast.error(result.message || 'Transcription failed');
+        }
+      } catch (err) {
+        console.error('Transcription error:', err);
+        toast.error('Voice transcription failed');
+      } finally {
+        setIsTranscribing(false);
+      }
     }
   };
 
@@ -192,10 +366,12 @@ function DemoPage() {
             <button
               aria-label="Attach image"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
-              onClick={() => toast.info("Image upload coming soon")}
+              onClick={onPickImage}
+              disabled={sending}
             >
               <Paperclip size={16} />
             </button>
+            <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={onImageSelected} />
             <textarea
               ref={textareaRef}
               value={input}
@@ -203,13 +379,19 @@ function DemoPage() {
               onKeyDown={onKeyDown}
               rows={1}
               placeholder="Describe what you're feeling…"
-              className="max-h-[200px] flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
+              style={{ maxHeight: 200 }}
+              className="flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
               disabled={sending}
             />
             <button
               aria-label="Voice input"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
-              onClick={() => toast.info("Voice input coming soon")}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                isRecording
+                  ? 'bg-red-500/20 text-red-500'
+                  : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+              }`}
+              onClick={handleVoiceInput}
+              disabled={isTranscribing}
             >
               <Mic size={16} />
             </button>

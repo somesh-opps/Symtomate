@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useState } from "react";
 import { useAuthStore } from "@/lib/auth-store";
+import { useChatStore } from "@/lib/chat-store";
 import { toast } from "sonner";
 import { Eye, EyeOff } from "lucide-react";
 
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/login")({
 function Login() {
   const navigate = useNavigate();
   const logIn = useAuthStore((s) => s.logIn);
+  const clearChats = useChatStore((s) => s.clearAll);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
@@ -28,7 +30,7 @@ function Login() {
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const submit = () => {
+  const submit = async () => {
     const e: Record<string, string> = {};
     if (!/^\S+@\S+\.\S+$/.test(email)) e.email = "Enter a valid email";
     if (password.length < 1) e.password = "Enter your password";
@@ -36,11 +38,17 @@ function Login() {
     if (Object.keys(e).length > 0) return;
 
     setSubmitting(true);
-    setTimeout(() => {
-      logIn(email.trim().toLowerCase());
-      toast.success("Welcome back");
-      navigate({ to: "/chat" });
-    }, 400);
+    const result = await logIn(email.trim().toLowerCase(), password);
+    setSubmitting(false);
+
+    if (!result.success) {
+      toast.error(result.message || "Login failed");
+      return;
+    }
+
+    clearChats();
+    toast.success(result.message || "Welcome back");
+    navigate({ to: "/chat" });
   };
 
   return (

@@ -12,6 +12,12 @@
 .swiftpm/
 migrate_working_dir/
 
+# Environment variables — NEVER commit real secrets
+.env
+.env.local
+.env.*.local
+
+
 # IntelliJ related
 *.iml
 *.ipr

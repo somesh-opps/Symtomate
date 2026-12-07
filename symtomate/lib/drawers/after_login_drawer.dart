@@ -133,7 +133,7 @@ class AfterLoginDrawer extends StatelessWidget {
                   Expanded(
                     child: ListView.separated(
                       itemCount: chatHistory.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 6),
+                      separatorBuilder: (_, _) => const SizedBox(height: 6),
                       itemBuilder: (context, index) {
                         final chat = chatHistory[index] as Map<String, dynamic>;
                         final title = (chat['title'] ?? 'Untitled Chat').toString();

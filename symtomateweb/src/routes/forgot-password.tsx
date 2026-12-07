@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ApiService } from "@/lib/api-service";
 
 export const Route = createFileRoute("/forgot-password")({
   head: () => ({
@@ -32,6 +33,7 @@ function ForgotPassword() {
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const back = () => {
     setError("");
@@ -39,26 +41,48 @@ function ForgotPassword() {
     else if (step === "reset") setStep("otp");
   };
 
-  const sendCode = () => {
+  const sendCode = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       setError("Enter a valid email");
       return;
     }
     setError("");
-    toast.success("We sent a 6-digit code to your email");
+    setSubmitting(true);
+    const result = await ApiService.forgotPassword({ email: email.trim().toLowerCase() });
+    setSubmitting(false);
+
+    if (!result.success) {
+      setError(result.message || "Failed to send code");
+      return;
+    }
+
+    toast.success(result.message || "If the email exists, a reset OTP has been sent");
     setStep("otp");
   };
 
-  const verifyCode = () => {
+  const verifyCode = async () => {
     if (code.length !== 6) {
       setError("Enter the 6-digit code");
       return;
     }
+
     setError("");
+    setSubmitting(true);
+    const result = await ApiService.verifyResetOtp({
+      email: email.trim().toLowerCase(),
+      otp: code,
+    });
+    setSubmitting(false);
+
+    if (!result.success) {
+      setError(result.message || "Invalid code");
+      return;
+    }
+
     setStep("reset");
   };
 
-  const resetPw = () => {
+  const resetPw = async () => {
     if (pw.length < 8) {
       setError("Password must be at least 8 characters");
       return;
@@ -68,6 +92,20 @@ function ForgotPassword() {
       return;
     }
     setError("");
+
+    setSubmitting(true);
+    const result = await ApiService.resetPassword({
+      email: email.trim().toLowerCase(),
+      otp: code,
+      new_password: pw,
+    });
+    setSubmitting(false);
+
+    if (!result.success) {
+      setError(result.message || "Could not reset password");
+      return;
+    }
+
     setStep("done");
   };
 
@@ -121,8 +159,8 @@ function ForgotPassword() {
             />
             {error && <p className="text-xs text-destructive">{error}</p>}
           </div>
-          <Button onClick={sendCode} className="w-full" size="lg">
-            Send code
+          <Button onClick={sendCode} className="w-full" size="lg" disabled={submitting}>
+            {submitting ? "Sending…" : "Send code"}
           </Button>
         </div>
       )}
@@ -139,13 +177,13 @@ function ForgotPassword() {
             </InputOTP>
           </div>
           {error && <p className="text-center text-xs text-destructive">{error}</p>}
-          <Button onClick={verifyCode} className="w-full" size="lg">
-            Verify code
+          <Button onClick={verifyCode} className="w-full" size="lg" disabled={submitting}>
+            {submitting ? "Verifying…" : "Verify code"}
           </Button>
           <p className="text-center text-xs text-muted-foreground">
             Didn&apos;t get it?{" "}
             <button
-              onClick={() => toast.success("Code resent")}
+              onClick={sendCode}
               className="text-primary hover:underline"
             >
               Resend
@@ -175,8 +213,8 @@ function ForgotPassword() {
             />
           </div>
           {error && <p className="text-xs text-destructive">{error}</p>}
-          <Button onClick={resetPw} className="w-full" size="lg">
-            Reset password
+          <Button onClick={resetPw} className="w-full" size="lg" disabled={submitting}>
+            {submitting ? "Resetting…" : "Reset password"}
           </Button>
         </div>
       )}

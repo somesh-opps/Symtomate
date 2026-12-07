@@ -69,7 +69,7 @@ class ProfilePage extends StatelessWidget {
                                   child: Image.network(
                                     user.profileImage!,
                                     fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) {
+                                    errorBuilder: (_, _, _) {
                                       return Center(
                                         child: Text(
                                           initial,

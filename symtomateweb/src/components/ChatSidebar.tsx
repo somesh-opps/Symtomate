@@ -43,6 +43,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { ApiService } from "@/lib/api-service";
+import { toast } from "sonner";
 
 function formatRelative(iso: string) {
   const d = new Date(iso);
@@ -71,6 +73,7 @@ export function ChatSidebar({
   const newSession = useChatStore((s) => s.newSession);
   const renameSession = useChatStore((s) => s.renameSession);
   const deleteSession = useChatStore((s) => s.deleteSession);
+  const clearAll = useChatStore((s) => s.clearAll);
   const logOut = useAuthStore((s) => s.logOut);
   const user = useAuthStore((s) => s.user);
 
@@ -88,9 +91,11 @@ export function ChatSidebar({
     onClose();
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    clearAll();
+    // Navigate first, then clear auth to prevent RequireAuth intercepting the redirect
+    await navigate({ to: "/", replace: true });
     logOut();
-    navigate({ to: "/" });
   };
 
   return (
@@ -285,9 +290,23 @@ export function ChatSidebar({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (confirmDelete) deleteSession(confirmDelete.id);
+              onClick={async () => {
+                if (!confirmDelete) return;
+
+                if (user?.userId) {
+                  const response = await ApiService.deleteChatSession({
+                    user_id: user.userId,
+                    session_id: confirmDelete.id,
+                  });
+                  if (!response.success) {
+                    toast.error(response.message || "Failed to delete conversation");
+                    return;
+                  }
+                }
+
+                deleteSession(confirmDelete.id);
                 setConfirmDelete(null);
+                toast.success("Conversation deleted");
               }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >

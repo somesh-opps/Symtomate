@@ -1,6 +1,12 @@
+// ignore_for_file: unused_element, unused_field, unused_parameter
+
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 import 'api_service.dart';
+import 'voice_service.dart';
 import 'drawers/after_login_drawer.dart';
 import 'drawers/before_login_drawer.dart';
 import 'login_page.dart';
@@ -73,6 +79,13 @@ class _AssistantHomePageState extends State<AssistantHomePage>
   late final AnimationController _pulseController;
   final UserSessionManager _sessionManager = UserSessionManager();
   late String _currentSessionId;
+  final VoiceService _voiceService = VoiceService();
+  final ImagePicker _imagePicker = ImagePicker();
+  bool _isRecording = false;
+  bool _isTranscribing = false;
+  String? _pendingImagePath;
+  Uint8List? _pendingImageBytes;
+  String? _pendingImageName;
 
   @override
   void initState() {
@@ -92,6 +105,7 @@ class _AssistantHomePageState extends State<AssistantHomePage>
     _promptController.dispose();
     _chatScrollController.dispose();
     _pulseController.dispose();
+    _voiceService.dispose();
     super.dispose();
   }
 
@@ -112,9 +126,12 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       return 'I could not generate a reply right now. Please try again in a moment.';
     }
 
-    final String reply = (
-      response.data['reply'] ?? response.data['response'] ?? response.message
-    ).toString().trim();
+    final String reply =
+        (response.data['reply'] ??
+                response.data['response'] ??
+                response.message)
+            .toString()
+            .trim();
 
     if (reply.isNotEmpty) {
       return reply;
@@ -161,9 +178,16 @@ class _AssistantHomePageState extends State<AssistantHomePage>
 
   void _submitPrompt([String? input]) async {
     final String text = (input ?? _promptController.text).trim();
-    if (text.isEmpty) {
+    final bool hasText = text.isNotEmpty;
+    final bool hasImage =
+        _pendingImagePath != null && _pendingImagePath!.trim().isNotEmpty;
+    if (!hasText && !hasImage) {
       return;
     }
+
+    final String? selectedImagePath = _pendingImagePath;
+    final Uint8List? selectedImageBytes = _pendingImageBytes;
+    final String? selectedImageName = _pendingImageName;
 
     setState(() {
       _messages.add(
@@ -171,8 +195,12 @@ class _AssistantHomePageState extends State<AssistantHomePage>
           role: _ChatMessageRole.user,
           text: text,
           timestamp: DateTime.now(),
+          localImageBytes: selectedImageBytes,
         ),
       );
+      _pendingImagePath = null;
+      _pendingImageBytes = null;
+      _pendingImageName = null;
     });
     _promptController.clear();
 
@@ -187,17 +215,56 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       );
     });
 
-    await _saveMessageIfLoggedIn(text: text, role: 'user');
+    bool userMessagePersisted = false;
+    String? imageAssistantReply;
+    if (selectedImagePath != null && selectedImagePath.trim().isNotEmpty) {
+      final imageResponse = await ApiService.sendImageMessage(
+        imagePath: selectedImagePath,
+        userId: _sessionManager.isLoggedIn
+            ? _sessionManager.currentUser?.userId
+            : null,
+        sessionId: _currentSessionId,
+        text: hasText ? text : null,
+      );
+
+      userMessagePersisted =
+          imageResponse.success && _sessionManager.isLoggedIn;
+
+      if (imageResponse.success) {
+        imageAssistantReply = _extractAssistantReply(imageResponse);
+      }
+
+      if (!imageResponse.success && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(imageResponse.message),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    }
+
+    if (hasText && !userMessagePersisted) {
+      await _saveMessageIfLoggedIn(text: text, role: 'user');
+    }
 
     final String assistantReply;
-    if (_isGoodbyeIntent(text)) {
-      assistantReply = _buildGoodbyeMessage(name: _sessionManager.currentUser?.name);
-    } else {
+    if (hasText && _isGoodbyeIntent(text)) {
+      assistantReply = _buildGoodbyeMessage(
+        name: _sessionManager.currentUser?.name,
+      );
+    } else if (imageAssistantReply != null) {
+      assistantReply = imageAssistantReply;
+    } else if (hasText) {
       final response = await ApiService.generateReply(message: text);
       if (!mounted) {
         return;
       }
       assistantReply = _extractAssistantReply(response);
+    } else {
+      final String imageLabel = (selectedImageName ?? 'image').trim();
+      assistantReply =
+          'Image uploaded. I received $imageLabel. You can add details about symptoms or ask a question now.';
     }
 
     setState(() {
@@ -224,6 +291,80 @@ class _AssistantHomePageState extends State<AssistantHomePage>
     await _saveMessageIfLoggedIn(text: assistantReply, role: 'assistant');
   }
 
+  Future<void> _handleAddImagePressed() async {
+    try {
+      final XFile? image = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 90,
+      );
+      if (image == null) {
+        return;
+      }
+
+      final Uint8List imageBytes = await image.readAsBytes();
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _pendingImagePath = image.path;
+        _pendingImageBytes = imageBytes;
+        _pendingImageName = image.name;
+      });
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to pick image: $e'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleMicPressed() async {
+    if (_isTranscribing) return;
+
+    if (!_isRecording) {
+      try {
+        await _voiceService.startRecording();
+        setState(() => _isRecording = true);
+      } catch (e) {
+        debugPrint('Failed to start recording: $e');
+      }
+    } else {
+      try {
+        setState(() => _isTranscribing = true);
+        final audioPath = await _voiceService.stopRecording();
+
+        if (audioPath != null && audioPath.isNotEmpty) {
+          final transcript = await _voiceService.transcribeAudio(audioPath);
+
+          if (mounted && transcript.isNotEmpty) {
+            setState(() {
+              _promptController.text = transcript;
+              _isRecording = false;
+              _isTranscribing = false;
+            });
+          } else {
+            setState(() {
+              _isRecording = false;
+              _isTranscribing = false;
+            });
+          }
+        }
+      } catch (e) {
+        setState(() {
+          _isRecording = false;
+          _isTranscribing = false;
+        });
+        debugPrint('Transcription error: $e');
+      }
+    }
+  }
+
   void _startNewChat() {
     setState(() {
       _messages.clear();
@@ -233,8 +374,9 @@ class _AssistantHomePageState extends State<AssistantHomePage>
   }
 
   void _handleLogout() {
-    final String goodbyeMessage =
-        _buildGoodbyeMessage(name: _sessionManager.currentUser?.name);
+    final String goodbyeMessage = _buildGoodbyeMessage(
+      name: _sessionManager.currentUser?.name,
+    );
 
     setState(() {
       _sessionManager.logout();
@@ -289,7 +431,9 @@ class _AssistantHomePageState extends State<AssistantHomePage>
 
     setState(() {
       if (response.success) {
-        _chatHistory = List<dynamic>.from(response.data['chat_history'] ?? <dynamic>[]);
+        _chatHistory = List<dynamic>.from(
+          response.data['chat_history'] ?? <dynamic>[],
+        );
         _hasLoadedChatHistory = true;
       }
       _isLoadingChatHistory = false;
@@ -348,9 +492,9 @@ class _AssistantHomePageState extends State<AssistantHomePage>
 
     if (!response.success) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(response.message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(response.message)));
       }
       return;
     }
@@ -367,9 +511,12 @@ class _AssistantHomePageState extends State<AssistantHomePage>
         continue;
       }
       final roleValue = (msg['role'] ?? 'user').toString();
-      final role = roleValue == 'assistant' ? _ChatMessageRole.assistant : _ChatMessageRole.user;
+      final role = roleValue == 'assistant'
+          ? _ChatMessageRole.assistant
+          : _ChatMessageRole.user;
       final text = (msg['text'] ?? '').toString();
-      if (text.trim().isEmpty) {
+      final imageUrl = (msg['image_url'] ?? '').toString().trim();
+      if (text.trim().isEmpty && imageUrl.isEmpty) {
         continue;
       }
       loadedMessages.add(
@@ -377,6 +524,7 @@ class _AssistantHomePageState extends State<AssistantHomePage>
           role: role,
           text: text,
           timestamp: DateTime.now(),
+          imageUrl: imageUrl.isEmpty ? null : imageUrl,
         ),
       );
     }
@@ -396,7 +544,9 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       if (!_chatScrollController.hasClients) {
         return;
       }
-      _chatScrollController.jumpTo(_chatScrollController.position.maxScrollExtent);
+      _chatScrollController.jumpTo(
+        _chatScrollController.position.maxScrollExtent,
+      );
     });
   }
 
@@ -417,8 +567,9 @@ class _AssistantHomePageState extends State<AssistantHomePage>
               onLoginOrSignup: () {
                 Navigator.of(context).push(
                   PageRouteBuilder(
-                    pageBuilder: (_, __, ___) => LoginPage(onLoginSuccess: _handleLoginSuccess),
-                    transitionsBuilder: (_, anim, __, child) {
+                    pageBuilder: (_, _, _) =>
+                        LoginPage(onLoginSuccess: _handleLoginSuccess),
+                    transitionsBuilder: (_, anim, _, child) {
                       return FadeTransition(opacity: anim, child: child);
                     },
                     transitionDuration: const Duration(milliseconds: 300),
@@ -429,9 +580,7 @@ class _AssistantHomePageState extends State<AssistantHomePage>
       body: Stack(
         children: [
           // Solid background (no gradient)
-          const Positioned.fill(
-            child: ColoredBox(color: Color(0xFF040607)),
-          ),
+          const Positioned.fill(child: ColoredBox(color: Color(0xFF040607))),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
@@ -443,7 +592,8 @@ class _AssistantHomePageState extends State<AssistantHomePage>
                     onLoginPressed: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (context) => LoginPage(onLoginSuccess: _handleLoginSuccess),
+                          builder: (context) =>
+                              LoginPage(onLoginSuccess: _handleLoginSuccess),
                         ),
                       );
                     },
@@ -469,8 +619,19 @@ class _AssistantHomePageState extends State<AssistantHomePage>
                   _PromptBar(
                     controller: _promptController,
                     onSubmit: _submitPrompt,
-                    onAddPressed: null,
-                    onMicPressed: null,
+                    onAddPressed: _handleAddImagePressed,
+                    onMicPressed: _handleMicPressed,
+                    isRecording: _isRecording,
+                    isTranscribing: _isTranscribing,
+                    selectedImageBytes: _pendingImageBytes,
+                    selectedImageName: _pendingImageName,
+                    onClearSelectedImage: () {
+                      setState(() {
+                        _pendingImagePath = null;
+                        _pendingImageBytes = null;
+                        _pendingImageName = null;
+                      });
+                    },
                   ),
                 ],
               ),
@@ -516,130 +677,138 @@ class _TopBarState extends State<_TopBar> {
             onTap: () => Scaffold.of(context).openDrawer(),
           ),
           const Spacer(),
-          if (!widget.isLoggedIn) ...
-            [
-              GestureDetector(
-                onTap: widget.onLoginPressed,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Text(
-                    'Login',
-                    style: TextStyle(
-                      color: Color(0xFF040607),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      fontFamily: 'Poppins',
-                    ),
+          if (!widget.isLoggedIn) ...[
+            GestureDetector(
+              onTap: widget.onLoginPressed,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  'Login',
+                  style: TextStyle(
+                    color: Color(0xFF040607),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Poppins',
                   ),
                 ),
               ),
-            ]
-          else ...
-            [
-              _CircularIconButton(
-                icon: Icons.edit_rounded,
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Edit profile'),
-                      behavior: SnackBarBehavior.floating,
-                      backgroundColor: Color(0xFF1B2430),
+            ),
+          ] else ...[
+            _CircularIconButton(
+              icon: Icons.edit_rounded,
+              onTap: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Edit profile'),
+                    behavior: SnackBarBehavior.floating,
+                    backgroundColor: Color(0xFF1B2430),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 10),
+            _CircularIconButton(
+              icon: Icons.more_vert_rounded,
+              onTap: () async {
+                final value = await showMenu<String>(
+                  context: context,
+                  position: const RelativeRect.fromLTRB(1000, 50, 0, 0),
+                  items: [
+                    PopupMenuItem<String>(
+                      value: 'profile',
+                      child: Row(
+                        children: const [
+                          Icon(
+                            Icons.person_rounded,
+                            color: Color(0xFFD2D8DE),
+                            size: 20,
+                          ),
+                          SizedBox(width: 12),
+                          Text(
+                            'Profile',
+                            style: TextStyle(
+                              color: Color(0xFFE3EAF2),
+                              fontSize: 14,
+                              fontFamily: 'Poppins',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'settings',
+                      child: Row(
+                        children: const [
+                          Icon(
+                            Icons.settings_rounded,
+                            color: Color(0xFFD2D8DE),
+                            size: 20,
+                          ),
+                          SizedBox(width: 12),
+                          Text(
+                            'Settings',
+                            style: TextStyle(
+                              color: Color(0xFFE3EAF2),
+                              fontSize: 14,
+                              fontFamily: 'Poppins',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'logout',
+                      child: Row(
+                        children: const [
+                          Icon(
+                            Icons.logout_rounded,
+                            color: Color(0xFFD2D8DE),
+                            size: 20,
+                          ),
+                          SizedBox(width: 12),
+                          Text(
+                            'Logout',
+                            style: TextStyle(
+                              color: Color(0xFFE3EAF2),
+                              fontSize: 14,
+                              fontFamily: 'Poppins',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  color: const Color(0xFF141A23),
+                  elevation: 8,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                );
+                if (value == null || !context.mounted) return;
+                if (value == 'profile') {
+                  if (widget.user == null) return;
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ProfilePage(user: widget.user!),
                     ),
                   );
-                },
-              ),
-              const SizedBox(width: 10),
-              _CircularIconButton(
-                icon: Icons.more_vert_rounded,
-                onTap: () {
-                  showMenu(
-                    context: context,
-                    position: const RelativeRect.fromLTRB(1000, 50, 0, 0),
-                    items: [
-                      PopupMenuItem<String>(
-                        value: 'profile',
-                        child: Row(
-                          children: const [
-                            Icon(Icons.person_rounded, color: Color(0xFFD2D8DE), size: 20),
-                            SizedBox(width: 12),
-                            Text(
-                              'Profile',
-                              style: TextStyle(
-                                color: Color(0xFFE3EAF2),
-                                fontSize: 14,
-                                fontFamily: 'Poppins',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem<String>(
-                        value: 'settings',
-                        child: Row(
-                          children: const [
-                            Icon(Icons.settings_rounded, color: Color(0xFFD2D8DE), size: 20),
-                            SizedBox(width: 12),
-                            Text(
-                              'Settings',
-                              style: TextStyle(
-                                color: Color(0xFFE3EAF2),
-                                fontSize: 14,
-                                fontFamily: 'Poppins',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem<String>(
-                        value: 'logout',
-                        child: Row(
-                          children: const [
-                            Icon(Icons.logout_rounded, color: Color(0xFFD2D8DE), size: 20),
-                            SizedBox(width: 12),
-                            Text(
-                              'Logout',
-                              style: TextStyle(
-                                color: Color(0xFFE3EAF2),
-                                fontSize: 14,
-                                fontFamily: 'Poppins',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    color: const Color(0xFF141A23),
-                    elevation: 8,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ).then((value) {
-                    if (value == 'profile') {
-                      if (widget.user == null) {
-                        return;
-                      }
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => ProfilePage(user: widget.user!),
-                        ),
-                      );
-                    } else if (value == 'settings') {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const SettingsPage(),
-                        ),
-                      );
-                    } else if (value == 'logout') {
-                      widget.onLogout();
-                    }
-                  });
-                },
-              ),
-            ],
+                } else if (value == 'settings') {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SettingsPage()),
+                  );
+                } else if (value == 'logout') {
+                  widget.onLogout();
+                }
+              },
+            ),
+          ],
         ],
       ),
     );
@@ -673,11 +842,11 @@ class _ActionChipState extends State<_ActionChip> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
             color: _pressed
-              ? Colors.white.withValues(alpha: 0.08)
-              : const Color(0xFFE9EDF1).withValues(alpha: 0.03),
+                ? Colors.white.withValues(alpha: 0.08)
+                : const Color(0xFFE9EDF1).withValues(alpha: 0.03),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
-                color: _pressed
+              color: _pressed
                   ? Colors.white.withValues(alpha: 0.25)
                   : const Color(0xFFE9EDF1).withValues(alpha: 0.08),
               width: 1,
@@ -710,16 +879,28 @@ class _PromptBar extends StatelessWidget {
   final ValueChanged<String> onSubmit;
   final VoidCallback? onAddPressed;
   final VoidCallback? onMicPressed;
+  final bool isRecording;
+  final bool isTranscribing;
+  final Uint8List? selectedImageBytes;
+  final String? selectedImageName;
+  final VoidCallback? onClearSelectedImage;
 
   const _PromptBar({
     required this.controller,
     required this.onSubmit,
     this.onAddPressed,
     this.onMicPressed,
+    this.isRecording = false,
+    this.isTranscribing = false,
+    this.selectedImageBytes,
+    this.selectedImageName,
+    this.onClearSelectedImage,
   });
 
   @override
   Widget build(BuildContext context) {
+    final bool hasSelectedImage = selectedImageBytes != null;
+
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
@@ -748,96 +929,149 @@ class _PromptBar extends StatelessWidget {
             width: 1.2,
           ),
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            GestureDetector(
-              onTap: onAddPressed,
-              child: Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: const Color(0xFFE9EDF1).withValues(alpha: 0.05),
-                ),
-                child: const Icon(
-                  Icons.add_rounded,
-                  color: Color(0xFF8A95A3),
-                  size: 22,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                onSubmitted: onSubmit,
-                textInputAction: TextInputAction.send,
-                cursorColor: Colors.white,
-                style: const TextStyle(
-                  color: Color(0xFFE3EAF2),
-                  fontSize: 15,
-                  fontFamily: 'Poppins',
-                ),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: 'Ask anything...',
-                  hintStyle: TextStyle(
-                    color: Color(0xFF596573),
-                    fontSize: 15,
-                    fontFamily: 'Poppins',
+            if (hasSelectedImage) ...[
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.memory(
+                      selectedImageBytes!,
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      selectedImageName?.trim().isNotEmpty == true
+                          ? selectedImageName!
+                          : 'Image selected',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFE3EAF2),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        fontFamily: 'Poppins',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: onClearSelectedImage,
+                    child: const Icon(
+                      Icons.close_rounded,
+                      color: Color(0xFF8A95A3),
+                      size: 18,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            GestureDetector(
-              onTap: onMicPressed,
-              child: Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: const Color(0xFFE9EDF1).withValues(alpha: 0.05),
-                ),
-                child: const Icon(
-                  Icons.mic_none_rounded,
-                  color: Color(0xFF8A95A3),
-                  size: 18,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: controller,
-              builder: (context, value, child) {
-                final bool enabled = value.text.trim().isNotEmpty;
-                return GestureDetector(
-                  onTap: enabled ? () => onSubmit(value.text) : null,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
+              const SizedBox(height: 10),
+            ],
+            Row(
+              children: [
+                GestureDetector(
+                  onTap: onAddPressed,
+                  child: Container(
                     width: 32,
                     height: 32,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
-                      color: enabled ? Colors.white : const Color(0xFF2A3040),
-                      boxShadow: enabled
-                          ? [
-                              BoxShadow(
-                                color: Colors.white.withValues(alpha: 0.3),
-                                blurRadius: 10,
-                                spreadRadius: -1,
-                              ),
-                            ]
-                          : null,
+                      color: const Color(0xFFE9EDF1).withValues(alpha: 0.05),
                     ),
-                    child: Icon(
-                      Icons.arrow_upward_rounded,
-                      color: enabled ? Colors.black : const Color(0xFF596573),
-                      size: 16,
+                    child: const Icon(
+                      Icons.add_rounded,
+                      color: Color(0xFF8A95A3),
+                      size: 22,
                     ),
                   ),
-                );
-              },
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    onSubmitted: onSubmit,
+                    textInputAction: TextInputAction.send,
+                    cursorColor: Colors.white,
+                    style: const TextStyle(
+                      color: Color(0xFFE3EAF2),
+                      fontSize: 15,
+                      fontFamily: 'Poppins',
+                    ),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: 'Ask anything...',
+                      hintStyle: TextStyle(
+                        color: Color(0xFF596573),
+                        fontSize: 15,
+                        fontFamily: 'Poppins',
+                      ),
+                    ),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: onMicPressed,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: isRecording
+                          ? Colors.red.withValues(alpha: 0.3)
+                          : const Color(0xFFE9EDF1).withValues(alpha: 0.05),
+                    ),
+                    child: Icon(
+                      isRecording ? Icons.mic_rounded : Icons.mic_none_rounded,
+                      color: isRecording ? Colors.red : const Color(0xFF8A95A3),
+                      size: isRecording ? 20 : 18,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: controller,
+                  builder: (context, value, child) {
+                    final bool enabled =
+                        value.text.trim().isNotEmpty || hasSelectedImage;
+                    return GestureDetector(
+                      onTap: enabled ? () => onSubmit(value.text) : null,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          color: enabled
+                              ? Colors.white
+                              : const Color(0xFF2A3040),
+                          boxShadow: enabled
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.white.withValues(alpha: 0.3),
+                                    blurRadius: 10,
+                                    spreadRadius: -1,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Icon(
+                          Icons.arrow_upward_rounded,
+                          color: enabled
+                              ? Colors.black
+                              : const Color(0xFF596573),
+                          size: 16,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
           ],
         ),
@@ -876,10 +1110,7 @@ class _EmptyConversationState extends StatelessWidget {
                 animation: pulseController,
                 builder: (context, child) {
                   final double scale = 1.0 + pulseController.value * 0.04;
-                  return Transform.scale(
-                    scale: scale,
-                    child: child,
-                  );
+                  return Transform.scale(scale: scale, child: child);
                 },
                 child: Container(
                   width: 72,
@@ -947,18 +1178,9 @@ class _EmptyConversationState extends StatelessWidget {
                   icon: Icons.auto_awesome_mosaic_outlined,
                   label: 'Analyze image',
                 ),
-                _ActionChip(
-                  icon: Icons.medication_outlined,
-                  label: 'Symptoms',
-                ),
-                _ActionChip(
-                  icon: Icons.history_rounded,
-                  label: 'History',
-                ),
-                _ActionChip(
-                  icon: Icons.more_horiz_rounded,
-                  label: 'More',
-                ),
+                _ActionChip(icon: Icons.medication_outlined, label: 'Symptoms'),
+                _ActionChip(icon: Icons.history_rounded, label: 'History'),
+                _ActionChip(icon: Icons.more_horiz_rounded, label: 'More'),
               ],
             ),
           ],
@@ -985,23 +1207,32 @@ class _ChatMessageList extends StatelessWidget {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.only(top: 8, bottom: 8),
       itemCount: messages.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
         final _ChatMessage message = messages[index];
         final bool isUser = message.role == _ChatMessageRole.user;
+        final bool hasImage =
+            message.localImageBytes != null ||
+            (message.imageUrl != null && message.imageUrl!.trim().isNotEmpty);
 
         return Row(
-          mainAxisAlignment:
-              isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+          mainAxisAlignment: isUser
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Flexible(
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 300),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 13,
+                ),
                 decoration: BoxDecoration(
                   gradient: null,
-                  color: isUser ? const Color(0xFF003A76) : const Color(0xFF121923),
+                  color: isUser
+                      ? const Color(0xFF003A76)
+                      : const Color(0xFF121923),
                   borderRadius: BorderRadius.circular(isUser ? 34 : 18),
                   border: Border.all(
                     color: isUser
@@ -1011,7 +1242,9 @@ class _ChatMessageList extends StatelessWidget {
                   boxShadow: isUser
                       ? [
                           BoxShadow(
-                            color: const Color(0xFF003A76).withValues(alpha: 0.42),
+                            color: const Color(
+                              0xFF003A76,
+                            ).withValues(alpha: 0.42),
                             blurRadius: 14,
                             spreadRadius: -1,
                             offset: const Offset(0, 5),
@@ -1019,15 +1252,46 @@ class _ChatMessageList extends StatelessWidget {
                         ]
                       : null,
                 ),
-                child: Text(
-                  message.text,
-                  style: TextStyle(
-                    color: isUser ? const Color(0xFFEFF5FF) : const Color(0xFFE3EAF2),
-                    fontSize: 15,
-                    height: 1.35,
-                    fontWeight: FontWeight.w500,
-                    fontFamily: 'Poppins',
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (hasImage)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          bottom: message.text.trim().isEmpty ? 0 : 10,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: message.localImageBytes != null
+                              ? Image.memory(
+                                  message.localImageBytes!,
+                                  fit: BoxFit.cover,
+                                  width: 220,
+                                  height: 160,
+                                )
+                              : Image.network(
+                                  message.imageUrl!,
+                                  fit: BoxFit.cover,
+                                  width: 220,
+                                  height: 160,
+                                ),
+                        ),
+                      ),
+                    if (message.text.trim().isNotEmpty)
+                      Text(
+                        message.text,
+                        style: TextStyle(
+                          color: isUser
+                              ? const Color(0xFFEFF5FF)
+                              : const Color(0xFFE3EAF2),
+                          fontSize: 15,
+                          height: 1.35,
+                          fontWeight: FontWeight.w500,
+                          fontFamily: 'Poppins',
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -1072,11 +1336,15 @@ class _ChatMessage {
   final _ChatMessageRole role;
   final String text;
   final DateTime timestamp;
+  final String? imageUrl;
+  final Uint8List? localImageBytes;
 
   const _ChatMessage({
     required this.role,
     required this.text,
     required this.timestamp,
+    this.imageUrl,
+    this.localImageBytes,
   });
 }
 
@@ -1135,13 +1403,10 @@ class _AppDrawer extends StatefulWidget {
   final VoidCallback? onLogout;
   final ValueChanged<String>? onSelectChat;
 
-  const _AppDrawer({
-    required this.onNewChat,
-    required this.isLoggedIn,
-    this.user,
-    this.onLogout,
-    this.onSelectChat,
-  });
+  const _AppDrawer({required this.onNewChat, required this.isLoggedIn})
+    : user = null,
+      onLogout = null,
+      onSelectChat = null;
 
   @override
   State<_AppDrawer> createState() => _AppDrawerState();
@@ -1178,7 +1443,7 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
     });
 
     _slideController.forward();
-    
+
     // Load chat history if user is logged in
     if (widget.isLoggedIn && widget.user != null) {
       _loadChatHistory();
@@ -1243,14 +1508,20 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
               onPressed: () => Navigator.of(dialogContext).pop('cancel'),
               child: const Text(
                 'Cancel',
-                style: TextStyle(color: Color(0xFFBDBDBD), fontFamily: 'Poppins'),
+                style: TextStyle(
+                  color: Color(0xFFBDBDBD),
+                  fontFamily: 'Poppins',
+                ),
               ),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop('delete'),
               child: const Text(
                 'Delete',
-                style: TextStyle(color: Color(0xFFFF6B6B), fontFamily: 'Poppins'),
+                style: TextStyle(
+                  color: Color(0xFFFF6B6B),
+                  fontFamily: 'Poppins',
+                ),
               ),
             ),
           ],
@@ -1325,10 +1596,7 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
                 ),
                 const SizedBox(height: 12),
                 if (widget.isLoggedIn) ...[
-                  Container(
-                    height: 1,
-                    color: const Color(0xFF141414),
-                  ),
+                  Container(height: 1, color: const Color(0xFF141414)),
                   const SizedBox(height: 18),
                   const Text(
                     'Recents',
@@ -1353,11 +1621,14 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
                     Expanded(
                       child: ListView.separated(
                         itemCount: _chatHistory.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
                         itemBuilder: (context, index) {
-                          final chat = _chatHistory[index] as Map<String, dynamic>;
-                          final title = (chat['title'] ?? 'Untitled Chat').toString();
-                          final sessionId = (chat['session_id'] ?? '').toString();
+                          final chat =
+                              _chatHistory[index] as Map<String, dynamic>;
+                          final title = (chat['title'] ?? 'Untitled Chat')
+                              .toString();
+                          final sessionId = (chat['session_id'] ?? '')
+                              .toString();
 
                           return GestureDetector(
                             onTap: sessionId.isEmpty
@@ -1376,7 +1647,10 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
                                     );
                                   },
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 8,
+                              ),
                               child: Row(
                                 children: [
                                   Expanded(
@@ -1400,33 +1674,19 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
                       ),
                     ),
                 ] else ...[
-                  Container(
-                    height: 1,
-                    color: const Color(0xFF141414),
-                  ),
+                  Container(height: 1, color: const Color(0xFF141414)),
                   const SizedBox(height: 18),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _DrawerTextOnlyItem(
-                        label: 'Privacy',
-                        onTap: () {},
-                      ),
+                      _DrawerTextOnlyItem(label: 'Privacy', onTap: () {}),
                       const SizedBox(height: 2),
-                      _DrawerTextOnlyItem(
-                        label: 'Terms',
-                        onTap: () {},
-                      ),
+                      _DrawerTextOnlyItem(label: 'Terms', onTap: () {}),
                       const SizedBox(height: 2),
-                      _DrawerTextOnlyItem(
-                        label: 'Support',
-                        onTap: () {},
-                      ),
+                      _DrawerTextOnlyItem(label: 'Support', onTap: () {}),
                     ],
                   ),
-                  const Expanded(
-                    child: SizedBox.expand(),
-                  ),
+                  const Expanded(child: SizedBox.expand()),
                 ],
                 if (!widget.isLoggedIn) ...[
                   const Text(
@@ -1444,8 +1704,9 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
                       Navigator.of(context).pop();
                       Navigator.of(context).push(
                         PageRouteBuilder(
-                          pageBuilder: (_, __, ___) => LoginPage(onLoginSuccess: null),
-                          transitionsBuilder: (_, anim, __, child) {
+                          pageBuilder: (_, _, _) =>
+                              LoginPage(onLoginSuccess: null),
+                          transitionsBuilder: (_, anim, _, child) {
                             return FadeTransition(opacity: anim, child: child);
                           },
                           transitionDuration: const Duration(milliseconds: 300),
@@ -1484,7 +1745,10 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
                     child: Align(
                       alignment: Alignment.centerRight,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 22,
+                          vertical: 12,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFF1277DB),
                           borderRadius: BorderRadius.circular(26),
@@ -1492,7 +1756,11 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.mode_edit_outline_outlined, color: Colors.white, size: 18),
+                            Icon(
+                              Icons.mode_edit_outline_outlined,
+                              color: Colors.white,
+                              size: 18,
+                            ),
                             SizedBox(width: 10),
                             Text(
                               'Chat',
@@ -1524,10 +1792,7 @@ class _AppDrawerState extends State<_AppDrawer> with TickerProviderStateMixin {
       builder: (context, _) {
         return Transform.translate(
           offset: Offset(-30 * (1 - _itemAnimations[index].value), 0),
-          child: Opacity(
-            opacity: _itemAnimations[index].value,
-            child: child,
-          ),
+          child: Opacity(opacity: _itemAnimations[index].value, child: child),
         );
       },
     );
@@ -1682,9 +1947,8 @@ class _DrawerButton extends StatefulWidget {
   const _DrawerButton({
     required this.label,
     required this.icon,
-    this.isPrimary = false,
     required this.onTap,
-  });
+  }) : isPrimary = false;
 
   @override
   State<_DrawerButton> createState() => _DrawerButtonState();
@@ -1735,14 +1999,18 @@ class _DrawerButtonState extends State<_DrawerButton> {
             children: [
               Icon(
                 widget.icon,
-                color: widget.isPrimary ? Color(0xFF040607) : const Color(0xFFB5C2CF),
+                color: widget.isPrimary
+                    ? Color(0xFF040607)
+                    : const Color(0xFFB5C2CF),
                 size: 16,
               ),
               const SizedBox(width: 8),
               Text(
                 widget.label,
                 style: TextStyle(
-                  color: widget.isPrimary ? Color(0xFF040607) : const Color(0xFFD2D8DE),
+                  color: widget.isPrimary
+                      ? Color(0xFF040607)
+                      : const Color(0xFFD2D8DE),
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   fontFamily: 'Poppins',

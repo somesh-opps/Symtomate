@@ -98,8 +98,8 @@ class _SignUpPageState extends State<SignUpPage>
     if (result.success) {
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(
-          pageBuilder: (_, __, ___) => LoginPage(onLoginSuccess: widget.onLoginSuccess),
-          transitionsBuilder: (_, anim, __, child) {
+          pageBuilder: (_, _, _) => LoginPage(onLoginSuccess: widget.onLoginSuccess),
+          transitionsBuilder: (_, anim, _, child) {
             return FadeTransition(opacity: anim, child: child);
           },
           transitionDuration: const Duration(milliseconds: 300),
@@ -298,8 +298,8 @@ class _SignUpPageState extends State<SignUpPage>
                           onTap: () {
                             Navigator.of(context).pushReplacement(
                               PageRouteBuilder(
-                                pageBuilder: (_, __, ___) => const LoginPage(),
-                                transitionsBuilder: (_, anim, __, child) {
+                                pageBuilder: (_, _, _) => const LoginPage(),
+                                transitionsBuilder: (_, anim, _, child) {
                                   return FadeTransition(opacity: anim, child: child);
                                 },
                                 transitionDuration:

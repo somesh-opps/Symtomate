@@ -191,7 +191,7 @@ class _LoginPageState extends State<LoginPage>
                             Navigator.of(context).push(
                               PageRouteBuilder(
                                 pageBuilder: (_, a, b) => const ForgotPasswordPage(),
-                                transitionsBuilder: (_, anim, __, child) {
+                                transitionsBuilder: (_, anim, _, child) {
                                   return FadeTransition(opacity: anim, child: child);
                                 },
                                 transitionDuration: const Duration(milliseconds: 300),
@@ -273,8 +273,8 @@ class _LoginPageState extends State<LoginPage>
                           onTap: () {
                             Navigator.of(context).pushReplacement(
                               PageRouteBuilder(
-                                pageBuilder: (_, __, ___) => SignUpPage(onLoginSuccess: widget.onLoginSuccess),
-                                transitionsBuilder: (_, anim, __, child) {
+                                pageBuilder: (_, _, _) => SignUpPage(onLoginSuccess: widget.onLoginSuccess),
+                                transitionsBuilder: (_, anim, _, child) {
                                   return FadeTransition(opacity: anim, child: child);
                                 },
                                 transitionDuration:

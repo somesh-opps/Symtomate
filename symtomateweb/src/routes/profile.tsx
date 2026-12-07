@@ -96,7 +96,7 @@ function ProfilePage() {
             Account details
           </p>
           <div className="space-y-3 text-sm">
-            <Row label="User ID" value={user.id} mono />
+            <Row label="User ID" value={user.userId} mono />
             <Row
               label="Member since"
               value={new Date(user.createdAt).toLocaleDateString(undefined, {
